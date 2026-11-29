@@ -135,9 +135,11 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (profileLookupError) throw profileLookupError;
     if (profile) {
-      const { error: verifiedProfileError } = await db.from("users")
-        .update({ isEmailVerified: true })
-        .eq("uid", firebaseUser.uid);
+      // The Google ID token was verified above. Use the narrowly scoped,
+      // service-role-only RPC so the protected-column trigger stays enabled.
+      const { error: verifiedProfileError } = await db.rpc("mark_google_email_verified", {
+        p_uid: firebaseUser.uid,
+      });
       if (verifiedProfileError) throw verifiedProfileError;
     }
 
