@@ -632,7 +632,7 @@ StreamBuilder<List<Map<String, dynamic>>>(
               TextButton.icon(
                 onPressed: () async {
                   final uri = Uri.parse(
-                    'https://prosn.in/policy/account-deletion.html',
+                    'https://policies.prosn.in/policy/account-deletion.html',
                   );
                   final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
                   if (!opened && mounted) {
