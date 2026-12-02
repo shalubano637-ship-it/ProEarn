@@ -6,7 +6,7 @@ server-side media moderation changes can work in production.
 ## Firebase email verification for the public deletion page
 
 The public page at
-`https://prosn.in/policy/account-deletion.html` authenticates the account
+`https://policies.prosn.in/policy/account-deletion.html` authenticates the account
 owner with Firebase Email/Password. Every website deletion request must call
 Firebase Authentication's `accounts:sendOobCode` endpoint with
 `requestType: VERIFY_EMAIL`. Do not skip this send merely because a previous
@@ -19,7 +19,7 @@ the account using Firebase `accounts:lookup` and require
 
 Firebase setup checklist:
 
-- Add `prosn.in` under Firebase Console → Authentication → Settings →
+- Add both `prosn.in` and `policies.prosn.in` under Firebase Console → Authentication → Settings →
   Authorized domains.
 - Keep the Email/Password provider enabled.
 - Configure the Firebase Authentication email verification template and
