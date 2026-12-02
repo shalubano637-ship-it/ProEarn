@@ -188,7 +188,7 @@
       if (!response.ok) {
         const code = result?.error?.message || 'UNKNOWN_ERROR';
         if (code.includes('INVALID_CONTINUE_URI') || code.includes('UNAUTHORIZED_DOMAIN')) {
-          throw new Error('Firebase must allow prosn.in as an authorized domain. Add prosn.in in Firebase Authentication → Settings → Authorized domains, then retry.');
+          throw new Error('Firebase must allow policies.prosn.in as an authorized domain. Add policies.prosn.in in Firebase Authentication → Settings → Authorized domains, then retry.');
         }
         if (code.includes('INVALID_ID_TOKEN') || code.includes('TOKEN_EXPIRED') || code.includes('USER_NOT_FOUND')) {
           throw new Error('Your verification session expired. Enter your account password again to continue.');
