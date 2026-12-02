@@ -9,6 +9,7 @@ on:
       - 'web/policy/**'
       - 'web/delete-account-request.html'
       - 'web/auth/action/**'
+      - 'seo/**'
       - '.github/workflows/publish-policy-pages.yml'
 
 permissions:
@@ -49,6 +50,8 @@ jobs:
           cp web/auth/action/index.html _site/auth/action/index.html
           touch _site/.nojekyll
           echo 'policies.prosn.in' > _site/CNAME
+          cp seo/robots.txt _site/robots.txt
+          cp seo/sitemap.xml _site/sitemap.xml
           cat > _site/index.html <<'EOF'
           <!doctype html>
           <html lang="en">
@@ -58,6 +61,7 @@ jobs:
             <meta name="theme-color" content="#000000">
             <link rel="icon" type="image/svg+xml" href="/assets/prosn-app-icon.svg">
             <meta name="description" content="Official ProSN policies, community standards, child safety information and account support.">
+            <link rel="canonical" href="https://policies.prosn.in/">
             <title>ProSN | Community, Safety & Policies</title>
             <style>
               :root{color-scheme:dark;--bg:#000000;--panel:#000000;--line:rgba(255,255,255,.11);--text:#f7f8fc;--muted:#aab4ca;--accent:#d4af37;--cyan:#d4af37}
@@ -130,6 +134,41 @@ jobs:
           </body>
           </html>
           EOF
+
+      - name: Validate sitemap and robots.txt
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlparse
+          import xml.etree.ElementTree as ET
+
+          root = Path("_site")
+          robots = (root / "robots.txt").read_text(encoding="utf-8")
+          sitemap_path = root / "sitemap.xml"
+          assert "Sitemap: https://policies.prosn.in/sitemap.xml" in robots
+          assert sitemap_path.is_file() and sitemap_path.stat().st_size > 0
+
+          sitemap = ET.parse(sitemap_path).getroot()
+          ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+          urls = [node.text.strip() for node in sitemap.findall("sm:url/sm:loc", ns)]
+          expected = {
+              "https://policies.prosn.in/",
+              "https://policies.prosn.in/policy/privacy-policy.html",
+              "https://policies.prosn.in/policy/terms-of-service.html",
+              "https://policies.prosn.in/policy/community-guidelines.html",
+              "https://policies.prosn.in/policy/child-safety.html",
+          }
+          assert set(urls) == expected, f"Unexpected sitemap URLs: {urls}"
+          assert len(urls) == len(set(urls)), "Duplicate sitemap URLs found"
+          for url in urls:
+              parsed = urlparse(url)
+              assert parsed.scheme == "https" and parsed.netloc == "policies.prosn.in", url
+              relative = parsed.path.lstrip("/") or "index.html"
+              assert (root / relative).is_file(), f"Sitemap URL has no published file: {url}"
+          deletion = (root / "policy/account-deletion.html").read_text(encoding="utf-8").lower()
+          assert 'name="robots" content="noindex"' in deletion
+          print(f"Validated robots.txt and {len(urls)} canonical sitemap URLs.")
+          PY
 
       - name: Upload policy site
         uses: actions/upload-pages-artifact@v3
