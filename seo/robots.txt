@@ -2,7 +2,6 @@
 # Search engine crawling rules
 User-agent: *
 Allow: /
-Disallow: /auth/action/
 
 # Canonical XML sitemap
 Sitemap: https://policies.prosn.in/sitemap.xml
