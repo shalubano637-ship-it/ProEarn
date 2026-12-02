@@ -82,12 +82,12 @@
       </section>
 
       <div id="status" class="status" role="status" aria-live="polite"></div>
-      <a id="continueButton" class="continue hidden" href="https://prosn.in/">Continue to ProSN</a>
+      <a id="continueButton" class="continue hidden" href="https://policies.prosn.in/">Continue to ProSN</a>
       <button id="retryButton" class="secondary hidden" type="button" onclick="window.location.reload()">Reload page</button>
     </section>
     <nav class="footer" aria-label="Footer links">
-      <a href="https://prosn.in/policy/privacy-policy.html">Privacy</a>
-      <a href="https://prosn.in/policy/terms-of-service.html">Terms</a>
+      <a href="https://policies.prosn.in/policy/privacy-policy.html">Privacy</a>
+      <a href="https://policies.prosn.in/policy/terms-of-service.html">Terms</a>
       <a href="mailto:support.prosn@gmail.com">Support</a>
     </nav>
     <p class="fine">ProSN will only complete an action after you confirm it on this page. Keep one-time email links private.</p>
@@ -148,11 +148,11 @@
     }
 
     function showContinue() {
-      let destination = "https://prosn.in/";
+      let destination = "https://policies.prosn.in/";
       if (rawContinueUrl) {
         try {
-          const parsed = new URL(rawContinueUrl, "https://prosn.in");
-          if (parsed.protocol === "https:" && (parsed.hostname === "prosn.in" || parsed.hostname === "www.prosn.in")) {
+          const parsed = new URL(rawContinueUrl, "https://policies.prosn.in");
+          if (parsed.protocol === "https:" && (parsed.hostname === "policies.prosn.in" || parsed.hostname === "prosn.in" || parsed.hostname === "www.prosn.in")) {
             destination = parsed.href;
           }
         } catch (_) {
