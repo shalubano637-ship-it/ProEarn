@@ -48,7 +48,7 @@ jobs:
           cp web/delete-account-request.html _site/delete-account-request.html
           cp web/auth/action/index.html _site/auth/action/index.html
           touch _site/.nojekyll
-          echo 'prosn.in' > _site/CNAME
+          echo 'policies.prosn.in' > _site/CNAME
           cat > _site/index.html <<'EOF'
           <!doctype html>
           <html lang="en">
