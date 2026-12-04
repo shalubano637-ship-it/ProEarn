@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 import 'app_dimens.dart';
@@ -61,12 +60,31 @@ class AppThemeExtension extends ThemeExtension<AppThemeExtension> {
     shimmerHighlight: AppColors.shimmerHighlight,
     verified: AppColors.verified,
     online: AppColors.online,
-    cardShadow: AppElevation.card,
-    raisedShadow: AppElevation.raised,
-    accentGlow: AppElevation.accentGlow,
+    cardShadow: AppElevation.darkCard,
+    raisedShadow: AppElevation.darkRaised,
+    accentGlow: AppElevation.darkAccentGlow,
   );
 
-  static const AppThemeExtension light = dark;
+  static const AppThemeExtension light = AppThemeExtension(
+    accentGradient: AppColors.accentGradient,
+    accentSoft: AppColors.accentSoft,
+    success: AppColors.success,
+    successSoft: AppColors.successSoft,
+    warning: AppColors.warning,
+    warningSoft: AppColors.warningSoft,
+    error: AppColors.error,
+    errorSoft: AppColors.errorSoft,
+    info: AppColors.info,
+    infoSoft: AppColors.infoSoft,
+    overlay: AppColors.overlay,
+    shimmerBase: AppColors.shimmerBaseLight,
+    shimmerHighlight: AppColors.shimmerHighlightLight,
+    verified: AppColors.verified,
+    online: AppColors.online,
+    cardShadow: AppElevation.lightCard,
+    raisedShadow: AppElevation.lightRaised,
+    accentGlow: AppElevation.lightAccentGlow,
+  );
 
   @override
   AppThemeExtension copyWith({
