@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'app_colors.dart';
 
@@ -18,11 +17,11 @@ class AppSpacing {
 class AppRadius {
   AppRadius._();
 
-  static const double sm = 12; // chips and compact controls
-  static const double md = 20; // cards and tiles
-  static const double lg = 24; // sheets and dialogs, larger cards
-  static const double xl = 28; // hero cards and modals
-  static const double pill = 999; // fully rounded (avatars fallback, tags)
+  static const double sm = 16;
+  static const double md = 22;
+  static const double lg = 28;
+  static const double xl = 32;
+  static const double pill = 999;
 
   static const BorderRadius smRadius = BorderRadius.all(Radius.circular(sm));
   static const BorderRadius mdRadius = BorderRadius.all(Radius.circular(md));
@@ -44,17 +43,78 @@ class AppIconSize {
 class AppElevation {
   AppElevation._();
 
-  static const List<BoxShadow> card = [
-    BoxShadow(color: Color(0x55FFFFFF), blurRadius: 8, offset: Offset(-3, -3)),
-    BoxShadow(color: AppColors.shadow, blurRadius: 14, offset: Offset(5, 6)),
+  // Two opposing soft shadows create the raised, tactile clay surface.
+  static const List<BoxShadow> darkCard = [
+    BoxShadow(
+      color: Color(0x1FFFFFFF),
+      blurRadius: 10,
+      offset: Offset(-4, -4),
+    ),
+    BoxShadow(
+      color: Color(0x99000000),
+      blurRadius: 18,
+      offset: Offset(6, 7),
+    ),
   ];
 
-  static const List<BoxShadow> raised = [
-    BoxShadow(color: Color(0x66FFFFFF), blurRadius: 10, offset: Offset(-4, -4)),
-    BoxShadow(color: AppColors.shadow, blurRadius: 22, offset: Offset(7, 8)),
+  static const List<BoxShadow> darkRaised = [
+    BoxShadow(
+      color: Color(0x26FFFFFF),
+      blurRadius: 13,
+      offset: Offset(-5, -5),
+    ),
+    BoxShadow(
+      color: Color(0xB3000000),
+      blurRadius: 25,
+      offset: Offset(8, 9),
+    ),
   ];
 
-  static const List<BoxShadow> accentGlow = [
-    BoxShadow(color: Color(0x40D4AF37), blurRadius: 16, offset: Offset(0, 4)),
+  static const List<BoxShadow> lightCard = [
+    BoxShadow(
+      color: Color(0xFFFFFFFF),
+      blurRadius: 11,
+      offset: Offset(-4, -4),
+    ),
+    BoxShadow(
+      color: Color(0x2B77718C),
+      blurRadius: 17,
+      offset: Offset(6, 7),
+    ),
   ];
+
+  static const List<BoxShadow> lightRaised = [
+    BoxShadow(
+      color: Color(0xFFFFFFFF),
+      blurRadius: 14,
+      offset: Offset(-5, -5),
+    ),
+    BoxShadow(
+      color: Color(0x38736D87),
+      blurRadius: 24,
+      offset: Offset(8, 9),
+    ),
+  ];
+
+  // Backwards-compatible aliases for existing widgets.
+  static const List<BoxShadow> card = lightCard;
+  static const List<BoxShadow> raised = lightRaised;
+
+  static const List<BoxShadow> darkAccentGlow = [
+    BoxShadow(
+      color: Color(0x40D4AF37),
+      blurRadius: 18,
+      offset: Offset(0, 5),
+    ),
+  ];
+
+  static const List<BoxShadow> lightAccentGlow = [
+    BoxShadow(
+      color: Color(0x35B28F31),
+      blurRadius: 17,
+      offset: Offset(0, 5),
+    ),
+  ];
+
+  static const List<BoxShadow> accentGlow = lightAccentGlow;
 }
