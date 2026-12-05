@@ -102,6 +102,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         .eq('uid', uid)
         .listen(
       (rows) async {
+        _banWatchRetryTimer?.cancel();
         if (rows.isNotEmpty && rows.first['isBanned'] == true) {
           _banWatchRetryTimer?.cancel();
           await _banWatchSub?.cancel();
