@@ -181,6 +181,7 @@ class _GiftShopPageState extends State<GiftShopPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Gift Shop"),
+        actions: const <Widget>[],
       ),
       bottomNavigationBar: const AdBannerSlot(),
       body: FutureBuilder<List<Map<String, dynamic>>>(
