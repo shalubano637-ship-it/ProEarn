@@ -60,39 +60,95 @@ class _RoomHubPageState extends State<RoomHubPage> with SingleTickerProviderStat
   Future<void> _searchRoom() async {
     final controller = TextEditingController();
     bool busy = false;
-    final room = await showDialog<Map<String, dynamic>>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Find Room'),
-          content: TextField(controller: controller, autofocus: true, keyboardType: TextInputType.number, maxLength: 10,
-            decoration: const InputDecoration(labelText: 'Room ID', hintText: 'Enter numeric Room ID', prefixIcon: Icon(Icons.tag))),
-          actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: busy ? null : () async {
-              final id = int.tryParse(controller.text.trim());
-              if (id == null || id <= 0) return;
-              setDialogState(() => busy = true);
-              try {
-                final result = await Supabase.instance.client.rpc('search_room_by_number_v2', params: {'p_number': id});
-                final rows = (result as List).map((e) => _normalizeRoom(Map<String, dynamic>.from(e as Map))).toList();
-                if (rows.isEmpty) {
-                  setDialogState(() => busy = false);
-                  if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Room not found.')));
-                  return;
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext, rows.first);
-              } catch (_) {
-                setDialogState(() => busy = false);
-                if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Could not search Room.')));
-              }
-            }, child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Search')),
-          ],
+    bool cancelled = false;
+
+    try {
+      final room = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Find Room'),
+            content: TextField(
+              controller: controller,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              maxLength: 10,
+              decoration: const InputDecoration(
+                labelText: 'Room ID',
+                hintText: 'Enter numeric Room ID',
+                prefixIcon: Icon(Icons.tag),
+              ),
+            ),
+            actions: [
+              // Cancel stays enabled during an in-flight search. A late RPC
+              // response is ignored after this dialog has been dismissed.
+              TextButton(
+                onPressed: () {
+                  cancelled = true;
+                  FocusScope.of(dialogContext).unfocus();
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: busy ? null : () async {
+                  final id = int.tryParse(controller.text.trim());
+                  if (id == null || id <= 0) {
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      const SnackBar(content: Text('Enter a valid Room ID.')),
+                    );
+                    return;
+                  }
+
+                  setDialogState(() => busy = true);
+                  try {
+                    final result = await Supabase.instance.client.rpc(
+                      'search_room_by_number_v2',
+                      params: {'p_number': id},
+                    );
+
+                    if (cancelled || !dialogContext.mounted) return;
+
+                    final rows = (result as List)
+                        .map((e) => _normalizeRoom(Map<String, dynamic>.from(e as Map)))
+                        .toList();
+
+                    if (rows.isEmpty) {
+                      setDialogState(() => busy = false);
+                      ScaffoldMessenger.of(dialogContext).showSnackBar(
+                        const SnackBar(content: Text('Room not found.')),
+                      );
+                      return;
+                    }
+
+                    Navigator.of(dialogContext).pop(rows.first);
+                  } catch (error) {
+                    if (cancelled || !dialogContext.mounted) return;
+                    setDialogState(() => busy = false);
+                    ScaffoldMessenger.of(dialogContext).showSnackBar(
+                      SnackBar(content: Text('Could not search Room: $error')),
+                    );
+                  }
+                },
+                child: busy
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Search'),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-    controller.dispose();
-    if (room != null && mounted) await _enterRoom(room);
+      );
+
+      if (room != null && mounted && !cancelled) {
+        await _enterRoom(room);
+      }
+    } finally {
+      controller.dispose();
+    }
   }
 
   String _generateRoomName() {
