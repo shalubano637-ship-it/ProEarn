@@ -19,10 +19,10 @@ import 'messaging/messages_list_page.dart';
 import 'chests/chests_page.dart';
 import 'chest_timer_service.dart';
 import 'leaderboard_page.dart';
-import 'bag_page.dart';
 import 'rewards/signup_rewards_popup.dart';
 import 'messaging/room_hub_page.dart';
 import 'coin_shop_page.dart';
+import 'gift_shop_page.dart';
 import 'widgets/coin_balance_indicator.dart';
 
     
@@ -54,7 +54,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     MessagesListPage(),
     UploadPage(),
     RoomHubPage(embedded: true),
-    BagPage(),
+    GiftShopPage(),
     SettingsPage(),
   ];
 
@@ -337,7 +337,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               icon: const Icon(Icons.forum_outlined),
               label: "Rooms",
             ),
-            const BottomNavigationBarItem(icon: Icon(Icons.shopping_bag_outlined), label: "Bag"),
+            const BottomNavigationBarItem(icon: Icon(Icons.storefront_outlined), label: "Shop"),
             const BottomNavigationBarItem(icon: Icon(Icons.settings), label: "Settings"),
           ],
         ),
