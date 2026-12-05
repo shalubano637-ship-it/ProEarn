@@ -489,7 +489,11 @@ class _ProfilePageState extends State<ProfilePage> {
                                           if (isPending) {
                                             await Supabase.instance.client.rpc('cancel_follow_request', params: {'p_target_uid': targetUid});
                                             final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)..['followRequestStatus'] = 'none';
-                                            if (mounted) setState(() => _profileFuture = Future.value(updatedProfile));
+                                            if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
                                             return;
                                           }
                                           if (!isFollowing && isPrivateAccount) {
@@ -506,11 +510,19 @@ class _ProfilePageState extends State<ProfilePage> {
                                               final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)
                                                 ..['followers'] = updatedFollowers
                                                 ..['followRequestStatus'] = 'following';
-                                              if (mounted) setState(() => _profileFuture = Future.value(updatedProfile));
+                                              if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
                                             } else {
                                               final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)
                                                 ..['followRequestStatus'] = 'pending';
-                                              if (mounted) setState(() => _profileFuture = Future.value(updatedProfile));
+                                              if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
                                               if (context.mounted && status == 'pending') {
                                                 ScaffoldMessenger.of(context).showSnackBar(
                                                   const SnackBar(content: Text('Follow request sent.')),
