@@ -279,29 +279,37 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 : StreamBuilder<List<Map<String, dynamic>>>(
                     stream: _notificationsStream,
                     builder: (context, snapshot) {
+                      final notifications = snapshot.data ?? const <Map<String, dynamic>>[];
+                      final int pendingFollowRequestCount = notifications.where((item) =>
+                        item['type'] == 'follow_request' &&
+                        item['requestId'] != null &&
+                        item['isRead'] != true,
+                      ).length;
                       bool showRedDot = false;
 
-                      if (snapshot.hasData && snapshot.data!.isNotEmpty) {
+                      if (notifications.isNotEmpty) {
                         if (lastNotificationViewedTime == null) {
                           showRedDot = true;
                         } else {
-                          var firstDoc = snapshot.data!.first;
-                          final rawTime = firstDoc['timestamp'];
-                          
+                          final rawTime = notifications.first['timestamp'];
                           if (rawTime != null) {
-                            DateTime latestNotificationDate = DateTime.parse(rawTime.toString());
+                            final latestNotificationDate =
+                                DateTime.parse(rawTime.toString()).toLocal();
                             if (latestNotificationDate.isAfter(lastNotificationViewedTime!)) {
                               showRedDot = true;
                             }
                           }
                         }
                       }
+                      final tooltip = pendingFollowRequestCount > 0
+                          ? 'Notifications ($pendingFollowRequestCount follow requests)'
+                          : (showRedDot ? 'Notifications (new)' : 'Notifications');
                       return Stack(
                         alignment: Alignment.center,
                         children: [
                           IconButton(
                             icon: const Icon(Icons.notifications_none),
-                            tooltip: showRedDot ? "Notifications (new)" : "Notifications",
+                            tooltip: tooltip,
                             onPressed: () {
                               _saveLastViewedTime();
                               Navigator.push(
@@ -310,7 +318,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                               );
                             },
                           ),
-                          if (showRedDot)
+                          if (pendingFollowRequestCount > 0)
+                            Positioned(
+                              right: 7,
+                              top: 7,
+                              child: Container(
+                                constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                decoration: const BoxDecoration(
+                                  color: AppColors.error,
+                                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  pendingFollowRequestCount > 99
+                                      ? '99+'
+                                      : pendingFollowRequestCount.toString(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (showRedDot)
                             Positioned(
                               right: 12,
                               top: 12,
