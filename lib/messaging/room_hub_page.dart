@@ -7,6 +7,158 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../theme/theme.dart';
 import 'room_chat_page.dart';
 
+class _CreateRoomDialog extends StatefulWidget {
+  final String Function() generateRoomName;
+
+  const _CreateRoomDialog({required this.generateRoomName});
+
+  @override
+  State<_CreateRoomDialog> createState() => _CreateRoomDialogState();
+}
+
+class _CreateRoomDialogState extends State<_CreateRoomDialog> {
+  late final TextEditingController _passwordController;
+  bool _privateRoom = false;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+    if (_privateRoom && _passwordController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a room password.')),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final result = await Supabase.instance.client.rpc(
+        'create_room',
+        params: {
+          'p_name': widget.generateRoomName(),
+          'p_password': _privateRoom ? _passwordController.text : null,
+        },
+      );
+      if (!mounted) return;
+      final row = Map<String, dynamic>.from((result as List).first as Map);
+      Navigator.of(context).pop(row);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      final message = error.toString().contains('ROOM_ALREADY_EXISTS')
+          ? 'You can create only one Room.'
+          : 'Couldn’t create the Room. Check your connection and try again.';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Create Room'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'A 6-letter Room name will be generated automatically.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Password / Private'),
+            value: _privateRoom,
+            onChanged: _busy ? null : (value) => setState(() => _privateRoom = value),
+          ),
+          if (_privateRoom)
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Room password'),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _create,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Create'),
+        ),
+      ],
+    );
+  }
+}
+
+class _RoomPasswordDialog extends StatefulWidget {
+  const _RoomPasswordDialog();
+
+  @override
+  State<_RoomPasswordDialog> createState() => _RoomPasswordDialogState();
+}
+
+class _RoomPasswordDialogState extends State<_RoomPasswordDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Private Room'),
+      content: TextField(
+        controller: _controller,
+        obscureText: true,
+        autofocus: true,
+        decoration: const InputDecoration(labelText: 'Password'),
+        onSubmitted: (_) => Navigator.of(context).pop(_controller.text),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Enter'),
+        ),
+      ],
+    );
+  }
+}
+
 class _FindRoomDialog extends StatefulWidget {
   final Map<String, dynamic> Function(Map<String, dynamic>) normalizeRoom;
 
@@ -188,42 +340,18 @@ class _RoomHubPageState extends State<RoomHubPage> with SingleTickerProviderStat
   }
 
   Future<void> _createRoom() async {
-    final passwordController = TextEditingController();
-    bool privateRoom = false;
-    bool busy = false;
     final created = await showDialog<Map<String, dynamic>>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Create Room'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text('A 6-letter Room name will be generated automatically.', textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Password / Private'), value: privateRoom, onChanged: (v) => setDialogState(() => privateRoom = v)),
-            if (privateRoom) TextField(controller: passwordController, obscureText: true, decoration: const InputDecoration(labelText: 'Room password')),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
-            FilledButton(onPressed: busy ? null : () async {
-              if (privateRoom && passwordController.text.isEmpty) return;
-              setDialogState(() => busy = true);
-              try {
-                final result = await Supabase.instance.client.rpc('create_room', params: {'p_name': _generateRoomName(), 'p_password': privateRoom ? passwordController.text : null});
-                final row = Map<String, dynamic>.from((result as List).first as Map);
-                if (dialogContext.mounted) Navigator.pop(dialogContext, row);
-              } catch (e) {
-                setDialogState(() => busy = false);
-                if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(SnackBar(content: Text(e.toString().contains('ROOM_ALREADY_EXISTS') ? 'You can create only one Room.' : 'Couldn’t create the Room. Check your connection and try again.'), backgroundColor: AppColors.error));
-              }
-            }, child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Create')),
-          ],
-        ),
-      ),
+      builder: (_) => _CreateRoomDialog(generateRoomName: _generateRoomName),
     );
-    passwordController.dispose();
-    if (created != null) {
+
+    if (created != null && mounted) {
       await _refresh();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Room created • ID #${created['room_number']}')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Room created • ID #${created['room_number']}')),
+        );
+      }
     }
   }
 
@@ -242,28 +370,7 @@ class _RoomHubPageState extends State<RoomHubPage> with SingleTickerProviderStat
     if (hasPassword && !isOwner) {
       final entered = await showDialog<String>(
         context: context,
-        builder: (dialogContext) {
-          final controller = TextEditingController();
-          return AlertDialog(
-            title: const Text('Private Room'),
-            content: TextField(
-              controller: controller,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(labelText: 'Password'),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, controller.text),
-                child: const Text('Enter'),
-              ),
-            ],
-          );
-        },
+        builder: (_) => const _RoomPasswordDialog(),
       );
       if (entered == null) return;
       password = entered;
