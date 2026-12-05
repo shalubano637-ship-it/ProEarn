@@ -68,7 +68,7 @@ class _DailyTasksSectionState extends State<DailyTasksSection> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Could not load tasks. Check your connection and retry.';
+        _loadError = 'Couldn't load daily tasks. Please try again.';
       });
     }
   }
