@@ -36,7 +36,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final ImagePicker _picker = ImagePicker();
 
   final Map<String, GlobalKey> _messageKeys = {};
-  final Map<String, int> _messageFlatIndex = {}; // messageId -> its index in `groups`, refreshed every build
+  final Map<String, int> _messageFlatIndex = {}; // messageId -> its index in `groups`.
+  final Map<Key, int> _messageKeyToIndex = {}; // Lets slivers preserve keyed rows when new messages reorder the list.
   int _lastGroupsCount = 0;
   String? _highlightedMessageId;
 
@@ -912,11 +913,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           final groups = chronologicalGroups.reversed.toList(growable: false);
                           _lastGroupsCount = groups.length;
 
+                          // The newest-first list changes indices whenever a new
+                          // message arrives. Tell SliverChildBuilderDelegate where
+                          // each GlobalKey moved so it never detaches/reuses a row
+                          // with stale inherited-widget dependents.
+                          _messageKeyToIndex.clear();
+                          for (var groupIndex = 0; groupIndex < groups.length; groupIndex++) {
+                            final groupKeyId = groups[groupIndex].last['id']?.toString();
+                            if (groupKeyId == null) continue;
+                            final rowKey = _messageKeys.putIfAbsent(
+                              groupKeyId,
+                              () => GlobalKey(),
+                            );
+                            _messageFlatIndex[groupKeyId] = groupIndex;
+                            _messageKeyToIndex[rowKey] = groupIndex;
+                          }
+
                           return ListView.builder(
                             controller: _scrollController,
                             reverse: true,
                             padding: const EdgeInsets.all(12),
                             itemCount: groups.length,
+                            findChildIndexCallback: (Key key) => _messageKeyToIndex[key],
                             itemBuilder: (context, index) {
                               final group = groups[index];
                               final bool isAlbum = group.length > 1;
