@@ -542,9 +542,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await Supabase.instance.client.rpc('delete_message_for_everyone', params: {'p_message_id': msg['id']});
       return true;
     } catch (e) {
+      debugPrint('delete_message_for_everyone failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't remove — please try again."), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text(friendlyErrorMessage(
+              e,
+              fallback: "Couldn't remove this message. Please try again.",
+            )),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
       return false;
@@ -556,9 +563,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await Supabase.instance.client.rpc('hide_message_for_me', params: {'p_message_id': msg['id']});
       return true;
     } catch (e) {
+      debugPrint('hide_message_for_me failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't remove — please try again."), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text(friendlyErrorMessage(
+              e,
+              fallback: "Couldn't remove this message. Please try again.",
+            )),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
       return false;
