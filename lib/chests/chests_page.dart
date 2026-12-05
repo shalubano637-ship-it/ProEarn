@@ -223,10 +223,12 @@ class _ChestsPageState extends State<ChestsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Rewards")),
-      body: Column(
-        children: [
-          Expanded(
-            child: AnimatedBuilder(
+      body: SafeArea(
+        bottom: true,
+        child: Column(
+          children: [
+            Expanded(
+              child: AnimatedBuilder(
               animation: chestTimerService,
               builder: (context, _) {
                 if (!chestTimerService.isLoaded) {
@@ -239,7 +241,7 @@ class _ChestsPageState extends State<ChestsPage> {
                 }
 
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+                  padding: const EdgeInsets.fromLTRB(12, 24, 12, 36),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -329,8 +331,8 @@ class _ChestsPageState extends State<ChestsPage> {
                 );
               },
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
