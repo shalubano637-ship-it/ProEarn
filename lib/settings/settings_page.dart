@@ -33,7 +33,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentEmail =
         FirebaseAuth.instance.currentUser?.email?.toLowerCase().trim();
-    final isAdmin = currentEmail == kAdminEmail.toLowerCase();
+    final isAdmin = isAppAdminEmail(currentEmail);
 
     return Scaffold(
       body: ListView(
