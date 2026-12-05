@@ -20,7 +20,7 @@ create or replace function public.bump_daily_task_progress(p_uid uuid, p_task_ke
 returns void
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_goal integer;
@@ -51,7 +51,7 @@ create or replace function public.track_daily_task_post()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_uid uuid;
@@ -75,7 +75,7 @@ create or replace function public.track_daily_task_like()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_new_likes jsonb := coalesce(to_jsonb(new)->'likedBy', '[]'::jsonb);
@@ -111,7 +111,7 @@ create or replace function public.track_daily_task_comment()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_comment_text text := coalesce(to_jsonb(new)->>'commentText', '');
@@ -143,7 +143,7 @@ create or replace function public.track_daily_task_gift()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   if new."fromUid" is not null
@@ -164,7 +164,7 @@ create or replace function public.track_daily_task_chest()
 returns trigger
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 begin
   if old."currentChestIndex" is distinct from new."currentChestIndex" then
@@ -185,7 +185,7 @@ create or replace function public.get_daily_tasks_status()
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -229,7 +229,7 @@ create or replace function public.claim_daily_task_reward(p_task_key text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
@@ -298,6 +298,12 @@ begin
   );
 end;
 $$;
+
+revoke all on function public.track_daily_task_post() from public, anon, authenticated;
+revoke all on function public.track_daily_task_like() from public, anon, authenticated;
+revoke all on function public.track_daily_task_comment() from public, anon, authenticated;
+revoke all on function public.track_daily_task_gift() from public, anon, authenticated;
+revoke all on function public.track_daily_task_chest() from public, anon, authenticated;
 
 revoke all on function public.get_daily_tasks_status() from public, anon;
 revoke all on function public.claim_daily_task_reward(text) from public, anon;
