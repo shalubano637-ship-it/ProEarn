@@ -50,6 +50,7 @@ class AdFreeAccess {
           .eq('uid', uid)
           .listen(
         (rows) {
+          _realtimeRetryTimer?.cancel();
           _setFromRow(rows.isEmpty ? null : rows.first);
         },
         onError: (Object error, StackTrace stackTrace) {
