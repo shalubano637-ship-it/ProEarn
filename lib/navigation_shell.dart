@@ -45,6 +45,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final Box settingsBox = Hive.box('app_settings');
   DateTime? lastNotificationViewedTime;
   StreamSubscription<List<Map<String, dynamic>>>? _banWatchSub;
+  Timer? _banWatchRetryTimer;
   
   DateTime? _lastPressedTime;
 
@@ -83,26 +84,43 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     _watchForLiveBan(); // Admin panel se mid-session ban ho jaaye to turant sign out
   }
 
+  void _scheduleBanWatchRetry() {
+    if (!mounted || _banWatchRetryTimer?.isActive == true) return;
+    _banWatchRetryTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted) _watchForLiveBan();
+    });
+  }
+
   void _watchForLiveBan() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
+    _banWatchRetryTimer?.cancel();
     _banWatchSub = Supabase.instance.client
         .from(kUsersCollection)
         .stream(primaryKey: ['uid'])
         .eq('uid', uid)
-        .listen((rows) async {
-      if (rows.isNotEmpty && rows.first['isBanned'] == true) {
-        await _banWatchSub?.cancel();
-        await FcmService.signOutAndUnlink();
-        resetLocalUserState();
-        if (!mounted) return;
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const LoginPage(bannedMessage: true)),
-          (route) => false,
-        );
-      }
-    });
+        .listen(
+      (rows) async {
+        _banWatchRetryTimer?.cancel();
+        if (rows.isNotEmpty && rows.first['isBanned'] == true) {
+          _banWatchRetryTimer?.cancel();
+          await _banWatchSub?.cancel();
+          await FcmService.signOutAndUnlink();
+          resetLocalUserState();
+          if (!mounted) return;
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (_) => const LoginPage(bannedMessage: true)),
+            (route) => false,
+          );
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        debugPrint('Live-ban realtime watcher disconnected: $error');
+        _scheduleBanWatchRetry();
+      },
+      onDone: _scheduleBanWatchRetry,
+    );
   }
 
   void _loadLastViewedTime() {
@@ -122,6 +140,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   void dispose() {
+    _banWatchRetryTimer?.cancel();
     _banWatchSub?.cancel();
     super.dispose();
   }
@@ -176,6 +195,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           centerTitle: true,
           leadingWidth: 120,
           leading: Row(
+            mainAxisSize: MainAxisSize.max,
             children: [
               Semantics(
                 label: "Open your profile",
@@ -188,7 +208,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     );
                   },
                   child: Padding(
-                  padding: const EdgeInsets.all(8.0),
+                  padding: const EdgeInsets.only(left: 8, right: 4, top: 8, bottom: 8),
                   child: currentUser == null
                       ? const CircleAvatar(radius: 18, child: Icon(Icons.person_outline))
                       : StreamBuilder<List<Map<String, dynamic>>>(
@@ -220,9 +240,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 ), // Khatam Padding
                 ), // Khatam GestureDetector
               ), // Khatam Semantics
-              if (currentUser != null) WalletCoinBalance(
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinShopPage())),
-              ),
+              if (currentUser != null)
+                Flexible(
+                  child: WalletCoinBalance(
+                    compact: true,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinShopPage())),
+                  ),
+                ),
             ],
           ),
           actions: [

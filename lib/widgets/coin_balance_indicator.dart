@@ -8,8 +8,9 @@ import 'coin_icon.dart';
 
 /// Single source and visual style for the user's wallet balance across the app.
 class WalletCoinBalance extends StatefulWidget {
-  const WalletCoinBalance({super.key, this.onTap});
+  const WalletCoinBalance({super.key, this.onTap, this.compact = false});
   final VoidCallback? onTap;
+  final bool compact;
 
   @override
   State<WalletCoinBalance> createState() => _WalletCoinBalanceState();
@@ -47,35 +48,52 @@ class _WalletCoinBalanceState extends State<WalletCoinBalance> {
           onTap: widget.onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+            padding: EdgeInsets.symmetric(horizontal: widget.compact ? 5 : 7, vertical: 4),
             decoration: BoxDecoration(
               color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: widget.compact ? MainAxisSize.max : MainAxisSize.min,
               children: [
                 Container(
-                  width: 24,
-                  height: 24,
+                  width: widget.compact ? 20 : 24,
+                  height: widget.compact ? 20 : 24,
                   decoration: BoxDecoration(
                     color: AppColors.accent.withOpacity(.16),
                     shape: BoxShape.circle,
                   ),
                   alignment: Alignment.center,
-                  child: const CoinIcon(size: 16),
+                  child: CoinIcon(size: widget.compact ? 14 : 16),
                 ),
-                const SizedBox(width: 4),
-                Text(
-                  coins.toStringAsFixed(2),
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: colors.onSurface,
+                SizedBox(width: widget.compact ? 3 : 4),
+                if (widget.compact)
+                  Flexible(
+                    child: Text(
+                      coins.toStringAsFixed(2),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    coins.toStringAsFixed(2),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: colors.onSurface,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 2),
-                Icon(Icons.add_circle_outline, size: 15, color: colors.onSurface),
+                if (!widget.compact) ...[
+                  const SizedBox(width: 2),
+                  Icon(Icons.add_circle_outline, size: 15, color: colors.onSurface),
+                ],
               ],
             ),
           ),

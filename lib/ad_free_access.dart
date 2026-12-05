@@ -15,6 +15,7 @@ class AdFreeAccess {
   static StreamSubscription<User?>? _authSubscription;
   static StreamSubscription<List<Map<String, dynamic>>>? _userSubscription;
   static Timer? _expiryTimer;
+  static Timer? _realtimeRetryTimer;
 
   static bool get isActive => active.value;
 
@@ -26,6 +27,7 @@ class AdFreeAccess {
   }
 
   static Future<void> _watchUser(String? uid) async {
+    _realtimeRetryTimer?.cancel();
     await _userSubscription?.cancel();
     _userSubscription = null;
     _expiryTimer?.cancel();
@@ -46,13 +48,29 @@ class AdFreeAccess {
           .from(kUsersCollection)
           .stream(primaryKey: ['uid'])
           .eq('uid', uid)
-          .listen((rows) {
-        _setFromRow(rows.isEmpty ? null : rows.first);
-      });
+          .listen(
+        (rows) {
+          _realtimeRetryTimer?.cancel();
+          _setFromRow(rows.isEmpty ? null : rows.first);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          // Realtime timeouts are transient. Keep the last verified
+          // entitlement and retry instead of bubbling into the root zone.
+          debugPrint('Ad-free realtime subscription failed: $error');
+          _scheduleRealtimeRetry(uid);
+        },
+      );
     } catch (error) {
       debugPrint('Ad-free entitlement lookup failed: $error');
       active.value = false;
     }
+  }
+
+  static void _scheduleRealtimeRetry(String uid) {
+    if (_realtimeRetryTimer?.isActive == true) return;
+    _realtimeRetryTimer = Timer(const Duration(seconds: 15), () {
+      unawaited(_watchUser(uid));
+    });
   }
 
   static void _setFromRow(Map<String, dynamic>? row) {
