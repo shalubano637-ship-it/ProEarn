@@ -1,20 +1,14 @@
-import 'package:proearn/firebase_user_compat.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:postgrest/postgrest.dart';
-import 'package:postgrest/postgrest.dart';
 import '../theme/theme.dart';
-import '../service.dart';
-import '../models.dart';
 import '../utils/friendly_error.dart';
 import '../chest_timer_service.dart';
 import '../ad_preloader.dart';
-import '../ad_unit_ids.dart';
 import '../rewards/daily_tasks_section.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
