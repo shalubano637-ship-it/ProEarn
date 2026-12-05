@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import 'fcm_service.dart';
 
 import 'models.dart';
@@ -15,6 +17,66 @@ import 'dart:async';
 import 'theme/theme.dart';
 import 'legal_text.dart';
 import 'utils/friendly_error.dart';
+
+const String _supabaseProjectUrl = String.fromEnvironment(
+  'SUPABASE_URL',
+  defaultValue: 'https://mltvpfqfhbhgkejcjpmq.supabase.co',
+);
+const String _supabasePublishableKey = String.fromEnvironment(
+  'SUPABASE_ANON_KEY',
+  defaultValue: 'sb_publishable_3c2SHzm3Y8u_pjbmpWNSXw_5Rwkn5b_',
+);
+
+/// These two endpoints intentionally run before Firebase sign-in:
+/// - firebase-auth-provision creates the email/password user server-side.
+/// - firebase-google-bridge verifies a Google ID token and returns a Firebase custom token.
+///
+/// Do not call them through Supabase.instance.client because that client's
+/// accessToken callback is the Firebase session bridge. A pre-auth request
+/// must not ask Firebase for a current-user ID token.
+Future<Map<String, dynamic>> _invokePreAuthFunction(
+  String functionName,
+  Map<String, dynamic> body,
+) async {
+  final uri = Uri.parse(
+    '$_supabaseProjectUrl/functions/v1/$functionName',
+  );
+
+  final response = await http
+      .post(
+        uri,
+        headers: {
+          'apikey': _supabasePublishableKey,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: jsonEncode(body),
+      )
+      .timeout(const Duration(seconds: 35));
+
+  dynamic decoded;
+  try {
+    decoded = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+  } catch (_) {
+    decoded = <String, dynamic>{'error': 'Authentication service returned an invalid response.'};
+  }
+
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    final message = decoded is Map
+        ? decoded['error']?.toString() ?? decoded['message']?.toString()
+        : null;
+    throw StateError(
+      message?.isNotEmpty == true
+          ? message!
+          : 'Authentication service failed (HTTP ${response.statusCode}).',
+    );
+  }
+
+  if (decoded is! Map) {
+    throw StateError('Authentication service returned an invalid response.');
+  }
+  return Map<String, dynamic>.from(decoded);
+}
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key});
@@ -351,17 +413,15 @@ class _LoginPageState extends State<LoginPage> {
       if (googleIdToken == null || googleIdToken.isEmpty) {
         throw StateError('Google did not return a verifiable ID token.');
       }
-      final bridge = await Supabase.instance.client.functions.invoke(
+      final bridge = await _invokePreAuthFunction(
         'firebase-google-bridge',
-        body: {
+        {
           'googleIdToken': googleIdToken,
           'termsAcceptedAt': DateTime.now().toUtc().toIso8601String(),
           'termsVersion': kCurrentTermsVersion,
         },
       );
-      final customToken = bridge.data is Map
-          ? bridge.data['customToken']?.toString()
-          : null;
+      final customToken = bridge['customToken']?.toString();
       if (customToken == null || customToken.isEmpty) {
         throw StateError('Secure Firebase identity bridge did not return a token.');
       }
@@ -380,8 +440,7 @@ class _LoginPageState extends State<LoginPage> {
       } on FirebaseAuthException catch (error) {
         if (error.code != 'provider-already-linked') rethrow;
       }
-      final needsProfileSetup =
-          bridge.data is Map && bridge.data['needsProfileSetup'] == true;
+      final needsProfileSetup = bridge['needsProfileSetup'] == true;
       if (mounted) setState(() => isGoogleAuthStarting = false);
       await FcmService.syncForCurrentUser();
       if (!mounted) return;
@@ -539,9 +598,9 @@ class _LoginPageState extends State<LoginPage> {
       }
 
       try {
-        final provision = await Supabase.instance.client.functions.invoke(
+        await _invokePreAuthFunction(
           'firebase-auth-provision',
-          body: {
+          {
             'email': email,
             'password': password,
             'username': signupUsername,
@@ -550,9 +609,6 @@ class _LoginPageState extends State<LoginPage> {
             'referralCode': referralCodeController.text.trim().toUpperCase(),
           },
         );
-        if (provision.status < 200 || provision.status >= 300) {
-          throw StateError((provision.data is Map ? provision.data['error'] : null)?.toString() ?? 'Account creation failed.');
-        }
         final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
           email: email,
           password: password,
