@@ -7,7 +7,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models.dart';
 import 'theme/theme.dart';
 import 'service.dart';
-import 'widgets/coin_balance_indicator.dart';
 import 'widgets/ad_banner_slot.dart';
 
 class GiftShopPage extends StatefulWidget {
@@ -182,12 +181,6 @@ class _GiftShopPageState extends State<GiftShopPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text("Gift Shop"),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: WalletCoinBalance(),
-          ),
-        ],
       ),
       bottomNavigationBar: const AdBannerSlot(),
       body: FutureBuilder<List<Map<String, dynamic>>>(
