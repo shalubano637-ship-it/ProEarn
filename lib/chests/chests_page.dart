@@ -330,6 +330,7 @@ class _ChestsPageState extends State<ChestsPage> {
                   ),
                 );
               },
+              ),
             ),
           ],
         ),
