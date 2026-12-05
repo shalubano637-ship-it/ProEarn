@@ -1,20 +1,15 @@
-import 'package:proearn/firebase_user_compat.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:postgrest/postgrest.dart';
-import 'package:postgrest/postgrest.dart';
 import '../theme/theme.dart';
-import '../service.dart';
-import '../models.dart';
 import '../utils/friendly_error.dart';
 import '../chest_timer_service.dart';
 import '../ad_preloader.dart';
-import '../ad_unit_ids.dart';
+import '../rewards/daily_tasks_section.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 const List<String> _chestDurationLabels = ["1 min", "5 min", "10 min", "30 min", "45 min"];
@@ -228,10 +223,12 @@ class _ChestsPageState extends State<ChestsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text("Rewards")),
-      body: Column(
-        children: [
-          Expanded(
-            child: AnimatedBuilder(
+      body: SafeArea(
+        bottom: true,
+        child: Column(
+          children: [
+            Expanded(
+              child: AnimatedBuilder(
               animation: chestTimerService,
               builder: (context, _) {
                 if (!chestTimerService.isLoaded) {
@@ -244,7 +241,7 @@ class _ChestsPageState extends State<ChestsPage> {
                 }
 
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+                  padding: const EdgeInsets.fromLTRB(12, 24, 12, 36),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -327,235 +324,17 @@ class _ChestsPageState extends State<ChestsPage> {
                       ],
                       const SizedBox(height: 28),
                       const Divider(),
-                      const SizedBox(height: 8),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(horizontal: 4),
-                        child: Text("Gift Shop", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-                      ),
-                      const SizedBox(height: 10),
-                      const _GiftShopSection(),
+                      const SizedBox(height: 12),
+                      const DailyTasksSection(),
                     ],
                   ),
                 );
               },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    );
-  }
-}
-
-class _GiftShopSection extends StatefulWidget {
-  const _GiftShopSection();
-
-  @override
-  State<_GiftShopSection> createState() => _GiftShopSectionState();
-}
-
-class _GiftShopSectionState extends State<_GiftShopSection> {
-  bool _isPurchasing = false;
-  late Future<List<Map<String, dynamic>>> _giftsFuture;
-
-  @override
-  void initState() {
-    super.initState();
-    _giftsFuture = _loadGifts();
-  }
-
-  Future<List<Map<String, dynamic>>> _loadGifts() => Supabase.instance.client
-      .from('gifts')
-      .select()
-      .eq('isActive', true)
-      .order('priceCoins', ascending: true);
-
-  Future<double> _loadCoinBalance() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return 0;
-    final row = await Supabase.instance.client
-        .from(kUsersCollection)
-        .select('mainCoins')
-        .eq('uid', user.id)
-        .maybeSingle();
-    final value = row?['mainCoins'];
-    return value is num ? value.toDouble() : 0;
-  }
-
-  Future<void> _purchase(Map<String, dynamic> gift) async {
-    final rawPrice = gift['priceCoins'];
-    final price = rawPrice is num ? rawPrice.toDouble() : 0.0;
-    if (price <= 0) return;
-
-    double balance;
-    try {
-      balance = await _loadCoinBalance();
-    } catch (e) {
-      debugPrint('Gift purchase balance lookup failed: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't check your coin balance. Please try again."), backgroundColor: AppColors.error),
-        );
-      }
-      return;
-    }
-    if (!mounted) return;
-
-    final maxQuantity = (balance / price).floor();
-    final quantity = await showDialog<int>(
-      context: context,
-      builder: (dialogContext) {
-        int qty = maxQuantity > 0 ? 1 : 0;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            final canAfford = maxQuantity > 0;
-            return AlertDialog(
-              title: Text("Buy ${gift['name']}"),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text("${price.toStringAsFixed(0)} coins each"),
-                  const SizedBox(height: 8),
-                  Text("Your balance: ${balance.toStringAsFixed(2)} coins"),
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.remove_circle_outline),
-                        onPressed: qty > 1 ? () => setDialogState(() => qty--) : null,
-                      ),
-                      Text("$qty", style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                      if (qty < maxQuantity)
-                        IconButton(
-                          icon: const Icon(Icons.add_circle_outline),
-                          onPressed: () => setDialogState(() => qty++),
-                        ),
-                    ],
-                  ),
-                  Text(
-                    canAfford
-                        ? "Total: ${(price * qty).toStringAsFixed(2)} coins"
-                        : "Insufficient coins. You need ${price.toStringAsFixed(0)} coins to buy this gift.",
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.bold, color: canAfford ? null : AppColors.error),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text("Cancel")),
-                ElevatedButton(
-                  onPressed: qty > 0 ? () => Navigator.pop(dialogContext, qty) : null,
-                  child: const Text("Buy"),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    if (quantity == null) return;
-
-    setState(() => _isPurchasing = true);
-    try {
-      // Re-read balance for immediate feedback; the SQL RPC also locks the
-      // user's wallet row and performs the authoritative atomic balance check.
-      final latestBalance = await _loadCoinBalance();
-      if (quantity * price > latestBalance) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text("Insufficient coins. Please add more coins."), backgroundColor: AppColors.error),
-          );
-        }
-        return;
-      }
-
-      await Supabase.instance.client.rpc('purchase_gift', params: {
-        'p_gift_id': gift['id'],
-        'p_quantity': quantity,
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Bought ${gift['name']} x$quantity! Check your Bag.")),
-        );
-      }
-    } catch (e) {
-      debugPrint('Gift purchase failed: $e');
-      if (mounted) {
-        final error = e is PostgrestException
-            ? '${e.message} ${e.details ?? ''} ${e.hint ?? ''}'.toLowerCase()
-            : e.toString().toLowerCase();
-        final insufficient = error.contains('insufficient') ||
-            error.contains('not enough') ||
-            error.contains('low balance') ||
-            error.contains('insufficient_balance');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(insufficient
-                ? "Insufficient coins. Please add more coins to your wallet."
-                : "Couldn't complete the purchase. Please try again."),
-            backgroundColor: AppColors.error,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isPurchasing = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<List<Map<String, dynamic>>>(
-      future: _giftsFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: CircularProgressIndicator()),
-          );
-        }
-        final gifts = snapshot.data ?? [];
-        if (gifts.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 20),
-            child: Center(child: Text("No gifts available.")),
-          );
-        }
-
-        return GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: EdgeInsets.zero,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3,
-            mainAxisSpacing: 12,
-            crossAxisSpacing: 12,
-            childAspectRatio: 0.75,
-          ),
-          itemCount: gifts.length,
-          itemBuilder: (context, index) {
-            final gift = gifts[index];
-            return GestureDetector(
-              onTap: _isPurchasing ? null : () => _purchase(gift),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceElevated,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.all(8),
-                child: Column(
-                  children: [
-                    Expanded(child: GlobalCachedImage(imageUrl: gift['gifUrl'] ?? '', fit: BoxFit.contain)),
-                    const SizedBox(height: 4),
-                    Text(gift['name'] ?? '', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-                        maxLines: 1, overflow: TextOverflow.ellipsis),
-                    Text("${gift['priceCoins']}", style: const TextStyle(fontSize: 11, color: AppColors.accent)),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
     );
   }
 }

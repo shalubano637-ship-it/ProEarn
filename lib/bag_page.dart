@@ -6,7 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'theme/theme.dart';
 import 'service.dart';
 import 'utils.dart';
-import 'chests/chests_page.dart';
+import 'gift_shop_page.dart';
 import 'widgets/ad_banner_slot.dart';
 
 class BagPage extends StatefulWidget {
@@ -111,7 +111,7 @@ class _BagPageState extends State<BagPage> with SingleTickerProviderStateMixin {
           if (_isOwnBag)
             TextButton.icon(
               onPressed: () {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const ChestsPage()));
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const GiftShopPage()));
               },
               icon: const Icon(Icons.storefront_outlined, color: AppColors.accent),
               label: const Text("Buy Gifts", style: TextStyle(color: AppColors.accent)),
