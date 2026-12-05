@@ -129,7 +129,12 @@ Future<void> main() async {
             Sentry.captureException(details.exception, stackTrace: details.stack);
           };
           PlatformDispatcher.instance.onError = (error, stackTrace) {
-            FirebaseCrashlytics.instance.recordError(error, stackTrace, fatal: true);
+            final transientRealtimeError = _isRealtimeSubscriptionError(error);
+            FirebaseCrashlytics.instance.recordError(
+              error,
+              stackTrace,
+              fatal: !transientRealtimeError,
+            );
             Sentry.captureException(error, stackTrace: stackTrace);
             return true;
           };
