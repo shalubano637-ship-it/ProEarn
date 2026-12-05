@@ -95,7 +95,9 @@ class _FindRoomDialogState extends State<_FindRoomDialog> {
           hintText: 'Enter numeric Room ID',
           prefixIcon: Icon(Icons.tag),
         ),
-        onSubmitted: (_) => _busy ? null : _search(),
+        onSubmitted: (_) {
+          if (!_busy) _search();
+        },
       ),
       actions: [
         TextButton(
