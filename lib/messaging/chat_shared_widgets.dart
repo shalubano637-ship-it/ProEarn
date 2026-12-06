@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 import 'voice_message_widgets.dart';
-import 'voice_message_widgets.dart';
 
 /// Shared message composer used by Direct Message Chat and Room Chat.
 class SharedChatComposer extends StatelessWidget {
