@@ -93,10 +93,15 @@ class PushService {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
 
-    await Supabase.instance.client
-        .from(kUsersCollection)
-        .update({fieldKey: value})
-        .eq('uid', currentUser.uid);
+    try {
+      await Supabase.instance.client
+          .from(kUsersCollection)
+          .update({fieldKey: value})
+          .eq('uid', currentUser.uid);
+    } catch (error, stackTrace) {
+      debugPrint('Could not update notification preference $fieldKey: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 }
 
