@@ -15,6 +15,7 @@ import '../utils.dart';
 import '../navigation_shell.dart';
 import '../theme/theme.dart';
 import '../profile/profile_page.dart';
+import '../chests/chests_page.dart';
 import '../widgets/error_retry_view.dart';
 
 class NotificationPage extends StatefulWidget {
@@ -402,6 +403,13 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
                                   context,
                                   MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
                                   (route) => false,
+                                );
+                              } else if (type == 'chest_ready') {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ChestsPage(),
+                                  ),
                                 );
                               } else if ((type == 'follow' ||
                                       type == 'follow_request' ||
