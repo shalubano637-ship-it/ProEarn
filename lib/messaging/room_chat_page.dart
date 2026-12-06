@@ -16,6 +16,9 @@ import '../user_profile_features.dart';
 import 'chat_image_preview_page.dart';
 import 'chat_multi_image_preview_page.dart';
 import 'voice_message_widgets.dart';
+import 'chat_app_link_text.dart';
+import 'chat_link_navigation.dart';
+import 'chat_shared_widgets.dart';
 
 class RoomChatPage extends StatefulWidget {
   final String roomId;
@@ -393,37 +396,15 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 
   void _showMessageOptions(Map<String, dynamic> msg, bool mine) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.reply),
-            title: const Text('Reply'),
-            onTap: () { Navigator.pop(sheetContext); setState(() => _replyingTo = msg); },
-          ),
-          if ((msg['text']?.toString() ?? '').isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.copy),
-              title: const Text('Copy'),
-              onTap: () { Navigator.pop(sheetContext); _copyMessage(msg); },
-            ),
-          if (mine)
-            ListTile(
-              leading: const Icon(Icons.delete_outline, color: AppColors.error),
-              title: const Text('Delete', style: TextStyle(color: AppColors.error)),
-              onTap: () { Navigator.pop(sheetContext); _deleteMessage(msg); },
-            )
-          else
-            ListTile(
-              leading: const Icon(Icons.flag_outlined, color: AppColors.error),
-              title: const Text('Report', style: TextStyle(color: AppColors.error)),
-              onTap: () { Navigator.pop(sheetContext); _reportMessage(msg); },
-            ),
-          const SizedBox(height: 8),
-        ]),
-      ),
+    final hasText = (msg['text']?.toString() ?? '').isNotEmpty;
+    SharedChatActionSheet.show(
+      context,
+      onReply: () => setState(() => _replyingTo = msg),
+      canCopy: hasText,
+      onCopy: () => _copyMessage(msg),
+      deleteLabel: mine ? 'Delete' : null,
+      onDelete: mine ? () => _deleteMessage(msg) : null,
+      onReport: mine ? null : () => _reportMessage(msg),
     );
   }
 
@@ -650,7 +631,12 @@ class _RoomChatPageState extends State<RoomChatPage> {
                                 child: ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(imageUrl, width: 220, height: 220, fit: BoxFit.cover)),
                               ),
                             if (imageUrl.isNotEmpty && text.isNotEmpty) const SizedBox(height: 6),
-                            if (text.isNotEmpty) Text(text, style: TextStyle(color: mine ? AppColors.textOnAccent : AppColors.textPrimary)),
+                            if (text.isNotEmpty)
+                               ChatAppLinkText(
+                                 text: text,
+                                 style: TextStyle(color: mine ? AppColors.textOnAccent : AppColors.textPrimary),
+                                 onOpenLink: (link) => openProSNChatLink(context, link),
+                               ),
                           ]),
                         ),
                       ),
@@ -669,43 +655,14 @@ class _RoomChatPageState extends State<RoomChatPage> {
                 IconButton(onPressed: () => setState(() => _replyingTo = null), icon: const Icon(Icons.close)),
               ]),
             ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 5, 6, 7),
-              child: Row(children: [
-                IconButton(
-                  tooltip: 'Camera',
-                  onPressed: _sending ? null : () => _pickAndSendImage(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_outlined),
-                ),
-                Expanded(child: TextField(
-                  controller: _controller,
-                  maxLines: 4,
-                  minLines: 1,
-                  keyboardType: TextInputType.multiline,
-                  textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(
-                    hintText: 'Message Room...',
-                    filled: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                    suffixIcon: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: VoiceRecorderButton(onSend: _sendVoiceMessage),
-                    ),
-                  ),
-                )),
-                IconButton(
-                  tooltip: 'Gallery',
-                  onPressed: _sending ? null : _pickAndSendMultipleImages,
-                  icon: const Icon(Icons.image_outlined),
-                ),
-                IconButton(
-                  onPressed: _sending ? null : () => _send(),
-                  icon: _sending ? const SizedBox(width: 20,height:20,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.send),
-                ),
-              ]),
-            ),
+          SharedChatComposer(
+            controller: _controller,
+            hintText: 'Message Room...',
+            isSending: _sending,
+            onCamera: () => _pickAndSendImage(ImageSource.camera),
+            onGallery: _pickAndSendMultipleImages,
+            onSend: () => _send(),
+            onVoiceSend: _sendVoiceMessage,
           ),
         ]),
       ),
