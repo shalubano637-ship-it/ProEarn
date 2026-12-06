@@ -961,9 +961,20 @@ class _CommentScreenState extends State<CommentScreen> {
                           final imageUrls = group.map((c) => c['imageUrl'] as String).toList();
                           return KeyedSubtree(
                             key: containsHighlightedComment ? _highlightAnchorKey : null,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: GestureDetector(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+                              decoration: BoxDecoration(
+                                color: containsHighlightedComment
+                                    ? (isDarkMode
+                                        ? AppColors.info.withOpacity(0.2)
+                                        : AppColors.warning.withOpacity(0.3))
+                                    : AppColors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                                border: containsHighlightedComment
+                                    ? Border.all(color: AppColors.accent.withOpacity(0.85), width: 1.2)
+                                    : null,
+                              ),
+                              child: GestureDetector(
                               onLongPress: () => _showCommentOptions(
                                 commentId: parentId,
                                 commentUid: parentData['userId'] ?? '',
