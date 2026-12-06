@@ -131,6 +131,107 @@ class SharedChatBubbleSurface extends StatelessWidget {
   }
 }
 
+
+/// Shared reply strip shown immediately above the composer in both chat types.
+class SharedChatReplyBar extends StatelessWidget {
+  final String text;
+  final bool hasImage;
+  final bool hasVoice;
+  final bool removed;
+  final VoidCallback onCancel;
+
+  const SharedChatReplyBar({
+    super.key,
+    required this.text,
+    required this.onCancel,
+    this.hasImage = false,
+    this.hasVoice = false,
+    this.removed = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = removed
+        ? 'Message removed'
+        : text.isNotEmpty
+            ? text
+            : (hasImage ? '📷 Photo' : (hasVoice ? '🎙️ Voice message' : 'Message'));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.reply, size: 18, color: AppColors.accent),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              preview,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 18),
+            tooltip: 'Cancel reply',
+            onPressed: onCancel,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The date separator format is shared so both chats stay visually aligned.
+class SharedChatDateSeparator extends StatelessWidget {
+  final DateTime date;
+
+  const SharedChatDateSeparator({super.key, required this.date});
+
+  static bool isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  static String labelFor(DateTime value) {
+    final date = value.toLocal();
+    final now = DateTime.now();
+    if (isSameDay(date, now)) return 'Today';
+    final yesterday = now.subtract(const Duration(days: 1));
+    if (isSameDay(date, yesterday)) return 'Yesterday';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: AppRadius.pillRadius,
+          ),
+          child: Text(
+            labelFor(date),
+            style: const TextStyle(
+              color: AppColors.textTertiary,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Shared action sheet. Screens supply their own backend callbacks and labels.
 class SharedChatActionSheet {
   static Future<void> show(
