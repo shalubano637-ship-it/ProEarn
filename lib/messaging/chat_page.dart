@@ -764,7 +764,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       deleteLabel: isGift ? null : (isMe ? "Remove for everyone" : "Remove for me"),
       onDelete: isGift
           ? null
-          : () => isMe ? _removeForEveryone(msg) : _removeForMe(msg),
+          : () {
+              if (isMe) {
+                _removeForEveryone(msg);
+              } else {
+                _removeForMe(msg);
+              }
+            },
       onReport: !isGift && !isMe ? () => _openReportMessageSheet(msg) : null,
     );
   }
