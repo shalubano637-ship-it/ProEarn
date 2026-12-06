@@ -349,7 +349,11 @@ class _ProfilePageState extends State<ProfilePage> {
                                     onTap: () => Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) => FollowListPage(title: "Followers", users: userFollowersList),
+                                        builder: (_) => FollowListPage(
+                                          title: "Followers",
+                                          users: userFollowersList,
+                                          allowRemoveFollowers: widget.isOwnProfile,
+                                        ),
                                       ),
                                     ),
                                     child: Column(
