@@ -515,7 +515,7 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
+                        if (showDateSeparator) SharedChatDateSeparator(date: createdAt!),
                         Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
