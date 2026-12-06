@@ -970,22 +970,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                     onLongPress: removedForEveryone ? null : () => _showMessageOptions(msg, isMe, isGift: isGift),
                                     child: Align(
                                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 300),
-                                        margin: const EdgeInsets.symmetric(vertical: 4),
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: (msg['imageUrl'] != null && !removedForEveryone) ? 4 : 14,
-                                          vertical: (msg['imageUrl'] != null && !removedForEveryone) ? 4 : 10,
-                                        ),
-                                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-                                        decoration: BoxDecoration(
-                                          color: removedForEveryone
-                                              ? AppColors.surface
-                                              : isHighlighted
-                                                  ? AppColors.warning.withOpacity(0.35)
-                                                  : (isMe ? AppColors.accent : AppColors.surfaceElevated),
-                                          borderRadius: BorderRadius.circular(16),
-                                        ),
+                                      child: SharedChatBubbleSurface(
+                                        isMe: isMe,
+                                        highlighted: isHighlighted,
+                                        removed: removedForEveryone,
+                                        hasImage: msg['imageUrl'] != null,
+                                        maxWidthFactor: 0.75,
                                         child: removedForEveryone
                                             ? const Padding(
                                                 padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
