@@ -49,6 +49,10 @@ Deno.serve(async (req) => {
     const idToken = typeof body.googleIdToken === "string" ? body.googleIdToken : "";
     const termsAcceptedAt = typeof body.termsAcceptedAt === "string" ? body.termsAcceptedAt : "";
     const termsVersion = typeof body.termsVersion === "string" ? body.termsVersion : "";
+    const isSignUp = body.isSignUp === true;
+    const suppliedReferralCode = isSignUp && typeof body.referralCode === "string"
+      ? body.referralCode.trim().slice(0, 12).toUpperCase()
+      : "";
     if (!idToken || idToken.length > 10000) return json({ error: "Google credential is missing." }, 400);
     if (!termsAcceptedAt || !termsVersion) return json({ error: "Terms acceptance is required." }, 400);
 
@@ -93,6 +97,16 @@ Deno.serve(async (req) => {
       }
     } catch (error) {
       if ((error as { code?: string }).code !== "auth/user-not-found") throw error;
+      let referredBy: string | null = null;
+      if (suppliedReferralCode) {
+        const { data: referrer, error: referralError } = await db.from("users")
+          .select("uid")
+          .eq("referralCode", suppliedReferralCode)
+          .maybeSingle();
+        if (referralError) throw referralError;
+        if (!referrer) return json({ error: "Referral code is invalid." }, 400);
+        referredBy = String(referrer.uid);
+      }
       const uid = crypto.randomUUID();
       const username = safeUsername(email);
       isNewUser = true;
@@ -111,7 +125,7 @@ Deno.serve(async (req) => {
 
       const { error: insertError } = await db.from("users").insert({
         uid, userName: username, email, fullName: username,
-        termsAcceptedAt, termsVersion, referralCode, isEmailVerified: true,
+        termsAcceptedAt, termsVersion, referralCode, referredBy, isEmailVerified: true,
         profileSetupCompleted: false,
       });
       if (insertError) {
@@ -146,6 +160,16 @@ Deno.serve(async (req) => {
     let needsProfileSetup = profile?.profileSetupCompleted === false;
     if (!profile) {
       const username = safeUsername(email);
+      let referredBy: string | null = null;
+      if (suppliedReferralCode) {
+        const { data: referrer, error: referralError } = await db.from("users")
+          .select("uid")
+          .eq("referralCode", suppliedReferralCode)
+          .maybeSingle();
+        if (referralError) throw referralError;
+        if (!referrer) return json({ error: "Referral code is invalid." }, 400);
+        referredBy = String(referrer.uid);
+      }
       const { error: profileInsertError } = await db.from("users").insert({
         uid: firebaseUser.uid,
         userName: username,
@@ -153,6 +177,8 @@ Deno.serve(async (req) => {
         fullName: username,
         termsAcceptedAt,
         termsVersion,
+        referralCode: makeReferralCode(),
+        referredBy,
         isEmailVerified: true,
         profileSetupCompleted: false,
       });
