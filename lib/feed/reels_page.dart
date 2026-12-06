@@ -201,18 +201,12 @@ class _ReelsPageState extends State<ReelsPage> {
               
               final bool isBlocked = liveBlockedUsers.contains(postOwnerUid);
               final bool isHidden = liveHiddenPosts.contains(postId);
-              final bool isPrivatePost = data['isPrivatePost'] == true;
-              final bool isOwnPost = postOwnerUid == currentUser.uid;
-              final bool isFollowingOwner =
-                  liveFollowing.map((uid) => uid.toString()).contains(postOwnerUid);
 
-              // Private posts are visible to their owner and approved followers.
-              // Supabase RLS applies the same rule server-side; this client filter
-              // keeps the Reels list consistent without hiding the owner's own posts.
-              final bool canViewPrivatePost =
-                  !isPrivatePost || isOwnPost || isFollowingOwner;
-
-              return !isBlocked && !isHidden && canViewPrivatePost;
+              // Supabase RLS is the source of truth for account privacy:
+              // it returns public posts, the owner's own posts, and private posts
+              // only for approved followers. Do not re-filter private posts here,
+              // because the local following cache can lag behind an accepted request.
+              return !isBlocked && !isHidden;
             }).toList();
             String currentDocIds = filteredDocs.map((e) => e['id'].toString()).join(",");
 
