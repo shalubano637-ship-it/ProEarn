@@ -227,16 +227,20 @@ class FcmService {
     await FirebaseAuth.instance.signOut();
   }
 
-  static Future<void> disableForCurrentUser() async {
+  static Future<bool> disableForCurrentUser() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null) return false;
     try {
       await Supabase.instance.client
           .from('users')
           .update({'pushNotificationsEnabled': false, 'fcmToken': null})
           .eq('uid', user.uid);
-    } catch (error) {
+      debugPrint('Push notifications disabled for current user.');
+      return true;
+    } catch (error, stackTrace) {
       debugPrint('Could not disable push notifications: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      return false;
     }
   }
 
