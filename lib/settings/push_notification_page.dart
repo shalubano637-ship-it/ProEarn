@@ -21,6 +21,7 @@ import '../theme/theme.dart';
 class _PushNotificationPageState extends State<PushNotificationPage> with WidgetsBindingObserver {
   final String _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
   bool _isDevicePermissionGranted = false;
+  bool _isUpdatingPush = false;
   bool? _pushEnabled;
   Stream<List<Map<String, dynamic>>>? _userStream;
 
@@ -177,45 +178,90 @@ class _PushNotificationPageState extends State<PushNotificationPage> with Widget
     );
   }
 
-  Future<void> togglePushNotificationStatus(bool isEnabled, bool isDeviceGranted) async {
-    final client = Supabase.instance.client;
-    final previous = _pushEnabled ?? false;
-    if (mounted) setState(() => _pushEnabled = isEnabled);
+  void _showPreferenceError(Object error) {
+    if (!mounted) return;
+    final details = error.toString().toLowerCase();
+    final isNetworkError = details.contains('socketexception') ||
+        details.contains('failed host lookup') ||
+        details.contains('no address associated with hostname') ||
+        details.contains('network is unreachable') ||
+        details.contains('connection refused');
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isNetworkError
+              ? 'Internet connection is unavailable. Please check your network and try again.'
+              : 'Could not update notification settings. Please try again.',
+        ),
+      ),
+    );
+  }
 
-    if (isEnabled) {
-      final enabled = await FcmService.enableForCurrentUser();
-      if (enabled) {
-        await client.from(kUsersCollection).update({
-          'pushNotificationsEnabled': true,
-          'notifyLikes': true,
-          'notifyComments': true,
-          'notifyGets': true,
-          'notifyFollow': true,
-          'notifyMessages': true,
-          'notifyChestReady': true,
-        }).eq('uid', _currentUid);
-      } else {
-        await client.from(kUsersCollection).update({
-          'pushNotificationsEnabled': false,
-        }).eq('uid', _currentUid);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(FcmService.lastEnableError ?? 'Notifications could not be enabled. Unknown FCM error.')),
+  Future<void> togglePushNotificationStatus(bool isEnabled, bool isDeviceGranted) async {
+    if (_isUpdatingPush) return;
+
+    final client = Supabase.instance.client;
+    final previous = _pushEnabled ?? finalPushState;
+    if (mounted) {
+      setState(() {
+        _isUpdatingPush = true;
+        _pushEnabled = isEnabled;
+      });
+    }
+
+    try {
+      if (isEnabled) {
+        final enabled = await FcmService.enableForCurrentUser();
+        if (!enabled) {
+          throw StateError(
+            FcmService.lastEnableError ?? 'Notifications could not be enabled.',
           );
         }
+
+        // FcmService already saves the main enabled flag. This second update
+        // only restores the default per-category preferences and is best-effort.
+        try {
+          await client.from(kUsersCollection).update({
+            'notifyLikes': true,
+            'notifyComments': true,
+            'notifyGets': true,
+            'notifyFollow': true,
+            'notifyMessages': true,
+            'notifyChestReady': true,
+          }).eq('uid', _currentUid);
+        } catch (error) {
+          debugPrint('Notification category preferences could not be reset: $error');
+          _showPreferenceError(error);
+        }
+      } else {
+        final disabled = await FcmService.disableForCurrentUser();
+        if (!disabled) {
+          throw StateError('Notification settings could not be saved. Please check your connection.');
+        }
       }
-    } else {
-      await FcmService.disableForCurrentUser();
-      await client.from(kUsersCollection).update({
-        'pushNotificationsEnabled': false,
-      }).eq('uid', _currentUid);
+
+      await _checkCurrentDevicePermission();
+      await _loadPushPreference();
+    } catch (error, stackTrace) {
+      debugPrint('Push notification preference update failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      if (mounted) setState(() => _pushEnabled = previous);
+      _showPreferenceError(error);
+    } finally {
+      if (mounted) setState(() => _isUpdatingPush = false);
     }
-    
-    await _checkCurrentDevicePermission();
-    await _loadPushPreference();
   }
 
   Future<void> updateSinglePreference(String fieldKey, bool value) async {
-    await Supabase.instance.client.from(kUsersCollection).update({fieldKey: value}).eq('uid', _currentUid);
+    try {
+      await Supabase.instance.client
+          .from(kUsersCollection)
+          .update({fieldKey: value})
+          .eq('uid', _currentUid);
+    } catch (error, stackTrace) {
+      debugPrint('Could not update notification preference $fieldKey: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      _showPreferenceError(error);
+    }
   }
 }

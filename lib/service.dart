@@ -55,28 +55,37 @@ class PushService {
     if (currentUser == null) return;
 
     final client = Supabase.instance.client;
+    try {
+      if (isEnabled) {
+        final fcmEnabled = await FcmService.enableForCurrentUser();
+        if (!fcmEnabled) {
+          debugPrint('Push notifications were not enabled: ${FcmService.lastEnableError ?? 'FCM setup failed.'}');
+          return;
+        }
 
-    if (isEnabled) {
-      final fcmEnabled = await FcmService.enableForCurrentUser();
-
-      if (fcmEnabled) {
-        await client.from(kUsersCollection).update({
-          'pushNotificationsEnabled': true,
-          'notifyLikes': true,
-          'notifyComments': true,
-          'notifyGets': true,
-          'notifyFollow': true,
-          'notifyMessages': true,
-        }).eq('uid', currentUser.uid);
-        debugPrint("Push notifications enabled with FCM.");
+        // FcmService already persists pushNotificationsEnabled=true.
+        // Only the category defaults are written here.
+        try {
+          await client.from(kUsersCollection).update({
+            'notifyLikes': true,
+            'notifyComments': true,
+            'notifyGets': true,
+            'notifyFollow': true,
+            'notifyMessages': true,
+          }).eq('uid', currentUser.uid);
+        } catch (error) {
+          debugPrint('Could not reset notification category preferences: $error');
+        }
+        debugPrint('Push notifications enabled with FCM.');
       } else {
-        debugPrint("Push notifications were not enabled because permission was denied.");
+        final disabled = await FcmService.disableForCurrentUser();
+        if (!disabled) {
+          debugPrint('Push notifications could not be disabled because Supabase was unavailable.');
+        }
       }
-    } else {
-      await FcmService.disableForCurrentUser();
-      await client.from(kUsersCollection).update({
-        'pushNotificationsEnabled': false,
-      }).eq('uid', currentUser.uid);
+    } catch (error, stackTrace) {
+      debugPrint('Push notification setting update failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
     }
   }
 
@@ -84,10 +93,15 @@ class PushService {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
 
-    await Supabase.instance.client
-        .from(kUsersCollection)
-        .update({fieldKey: value})
-        .eq('uid', currentUser.uid);
+    try {
+      await Supabase.instance.client
+          .from(kUsersCollection)
+          .update({fieldKey: value})
+          .eq('uid', currentUser.uid);
+    } catch (error, stackTrace) {
+      debugPrint('Could not update notification preference $fieldKey: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 }
 
