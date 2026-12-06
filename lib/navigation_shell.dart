@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'dart:async';
 
 import 'models.dart';
@@ -42,8 +41,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   final Set<int> _visitedPageIndexes = {0};
   Stream<List<Map<String, dynamic>>>? _profileStream;
   Stream<List<Map<String, dynamic>>>? _notificationsStream;
-  final Box settingsBox = Hive.box('app_settings');
-  DateTime? lastNotificationViewedTime;
   StreamSubscription<List<Map<String, dynamic>>>? _banWatchSub;
   Timer? _banWatchRetryTimer;
   
@@ -62,7 +59,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
-    _loadLastViewedTime(); // Read the last viewed time once without rebuilding the page.
     final uid = FirebaseAuth.instance.currentUser?.id;
     if (uid != null) {
       _profileStream = Supabase.instance.client
@@ -121,21 +117,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       },
       onDone: _scheduleBanWatchRetry,
     );
-  }
-
-  void _loadLastViewedTime() {
-    final savedTimeStr = settingsBox.get('last_notification_time');
-    if (savedTimeStr != null) {
-      lastNotificationViewedTime = DateTime.tryParse(savedTimeStr);
-    }
-  }
-
-  void _saveLastViewedTime() {
-    final now = DateTime.now();
-    settingsBox.put('last_notification_time', now.toIso8601String()); // Hive write operation
-    setState(() {
-      lastNotificationViewedTime = now;
-    });
   }
 
   @override
@@ -280,30 +261,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                     stream: _notificationsStream,
                     builder: (context, snapshot) {
                       final notifications = snapshot.data ?? const <Map<String, dynamic>>[];
-                      final int pendingFollowRequestCount = notifications.where((item) =>
-                        item['type'] == 'follow_request' &&
-                        item['requestId'] != null &&
-                        item['isRead'] != true,
-                      ).length;
-                      bool showRedDot = false;
-
-                      if (notifications.isNotEmpty) {
-                        if (lastNotificationViewedTime == null) {
-                          showRedDot = true;
-                        } else {
-                          final rawTime = notifications.first['timestamp'];
-                          if (rawTime != null) {
-                            final latestNotificationDate =
-                                DateTime.parse(rawTime.toString()).toLocal();
-                            if (latestNotificationDate.isAfter(lastNotificationViewedTime!)) {
-                              showRedDot = true;
-                            }
-                          }
-                        }
-                      }
-                      final tooltip = pendingFollowRequestCount > 0
-                          ? 'Notifications ($pendingFollowRequestCount follow requests)'
-                          : (showRedDot ? 'Notifications (new)' : 'Notifications');
+                      final int unreadNotificationCount = notifications
+                          .where((item) => item['isRead'] != true)
+                          .length;
+                      final tooltip = unreadNotificationCount > 0
+                          ? 'Notifications ($unreadNotificationCount unread)'
+                          : 'Notifications';
                       return Stack(
                         alignment: Alignment.center,
                         children: [
@@ -311,14 +274,13 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                             icon: const Icon(Icons.notifications_none),
                             tooltip: tooltip,
                             onPressed: () {
-                              _saveLastViewedTime();
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(builder: (_) => const NotificationPage()),
                               );
                             },
                           ),
-                          if (pendingFollowRequestCount > 0)
+                          if (unreadNotificationCount > 0)
                             Positioned(
                               right: 7,
                               top: 7,
@@ -331,30 +293,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                 ),
                                 alignment: Alignment.center,
                                 child: Text(
-                                  pendingFollowRequestCount > 99
+                                  unreadNotificationCount > 99
                                       ? '99+'
-                                      : pendingFollowRequestCount.toString(),
+                                      : unreadNotificationCount.toString(),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 9,
                                     fontWeight: FontWeight.bold,
                                   ),
-                                ),
-                              ),
-                            )
-                          else if (showRedDot)
-                            Positioned(
-                              right: 12,
-                              top: 12,
-                              child: Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: const BoxDecoration(
-                                  color: AppColors.error,
-                                  shape: BoxShape.circle,
-                                ),
-                                constraints: const BoxConstraints(
-                                  minWidth: 8,
-                                  minHeight: 8,
                                 ),
                               ),
                             ),

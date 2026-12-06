@@ -29,6 +29,41 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
   Stream<List<Map<String, dynamic>>>? _notificationsStream;
   final Set<String> _resolvedFollowRequestIds = <String>{};
   final Set<String> _resolvingFollowRequestIds = <String>{};
+  final Set<String> _pendingFollowRequestIds = <String>{};
+
+  Future<void> _markAllNotificationsRead() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await Supabase.instance.client
+          .from(kNotificationsCollection)
+          .update({'isRead': true})
+          .eq('targetOwnerId', uid)
+          .eq('isRead', false);
+    } catch (error) {
+      debugPrint('Could not mark notifications as read: $error');
+    }
+  }
+
+  Future<void> _loadPendingFollowRequests() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('follow_requests')
+          .select('id')
+          .eq('target_uid', uid)
+          .eq('status', 'pending');
+      if (!mounted) return;
+      setState(() {
+        _pendingFollowRequestIds
+          ..clear()
+          ..addAll(rows.map((row) => row['id'].toString()));
+      });
+    } catch (error) {
+      debugPrint('Could not load pending follow requests: $error');
+    }
+  }
 
   Future<void> _refreshNotifications() async {
     // Notifications arrive through the persistent realtime stream; rebuilding
@@ -48,6 +83,8 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
           .eq('targetOwnerId', uid)
           .order('timestamp', ascending: false);
     }
+    _markAllNotificationsRead();
+    _loadPendingFollowRequests();
     Supabase.instance.client.rpc('set_presence', params: {'p_screen': 'notifications'})
         .catchError((e) => debugPrint('set_presence failed: $e'));
   }
@@ -132,6 +169,7 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
       if (!mounted) return;
       setState(() {
         _resolvedFollowRequestIds.add(requestId);
+        _pendingFollowRequestIds.remove(requestId);
         _resolvingFollowRequestIds.remove(requestId);
       });
       ScaffoldMessenger.of(context).showSnackBar(
@@ -148,7 +186,10 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
       if (alreadyHandled) {
         // Old notifications can point to requests handled by another device
         // or by an earlier app version. Remove stale actions from this screen.
-        setState(() => _resolvedFollowRequestIds.add(requestId));
+        setState(() {
+          _resolvedFollowRequestIds.add(requestId);
+          _pendingFollowRequestIds.remove(requestId);
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('This follow request has already been handled.')),
         );
@@ -266,7 +307,7 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
                           final String type = data['type'] ?? '';
                           final String targetPostId = data['targetPostId'] ?? '';
                           final String senderId = data['senderId'] ?? '';
-                          final String notificationCommentId = data['commentId'] ?? data['id'].toString();
+                          final String notificationCommentId = data['commentId']?.toString() ?? '';
 
                           final timestamp = data['timestamp'];
                           // Always display the timestamp in the user's local timezone, not UTC.
@@ -320,7 +361,7 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
                             ),
                             trailing: type == 'follow_request' &&
                                     requestId.isNotEmpty &&
-                                    data['isRead'] != true &&
+                                    _pendingFollowRequestIds.contains(requestId) &&
                                     !_resolvedFollowRequestIds.contains(requestId)
                                 ? Wrap(
                                     spacing: 2,
@@ -355,18 +396,25 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
                             onTap: () {
                               if (type == 'comment' && targetPostId.trim().isNotEmpty) {
                                 ReelsAutoTrigger.targetPostId = targetPostId.trim();
-                                ReelsAutoTrigger.highlightCommentId = notificationCommentId;
+                                ReelsAutoTrigger.highlightCommentId =
+                                    notificationCommentId.isNotEmpty ? notificationCommentId : null;
                                 Navigator.pushAndRemoveUntil(
                                   context,
                                   MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
                                   (route) => false,
                                 );
-                              } else if ((type == 'follow' || type == 'like') && senderId.isNotEmpty) {
+                              } else if ((type == 'follow' ||
+                                      type == 'follow_request' ||
+                                      type == 'like') &&
+                                  senderId.isNotEmpty) {
                                 final isMe = senderId == currentUser.id;
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => ProfilePage(isOwnProfile: isMe, otherUser: isMe ? null : senderId),
+                                    builder: (_) => ProfilePage(
+                                      isOwnProfile: isMe,
+                                      otherUser: isMe ? null : senderId,
+                                    ),
                                   ),
                                 );
                               }

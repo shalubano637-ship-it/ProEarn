@@ -136,6 +136,7 @@ Future<void> sendNotification({
   required String type,
   required String message,
   String targetPostId = '',
+  String commentId = '',
 }) async {
   final currentUser = FirebaseAuth.instance.currentUser;
   if (currentUser == null) return;
@@ -149,6 +150,7 @@ Future<void> sendNotification({
         'type': type,
         'message': message,
         'targetPostId': targetPostId,
+        if (commentId.isNotEmpty) 'commentId': commentId,
       },
     );
   } catch (e) {

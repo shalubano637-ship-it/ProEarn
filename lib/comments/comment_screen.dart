@@ -65,6 +65,10 @@ class _CommentScreenState extends State<CommentScreen> {
   final ImagePicker _picker = ImagePicker();
   String? _currentlyHighlightedId;
   late final Stream<List<Map<String, dynamic>>> _commentsStream;
+  final ScrollController _commentsScrollController = ScrollController();
+  final GlobalKey _highlightAnchorKey = GlobalKey();
+  Timer? _highlightTimer;
+  bool _didAutoScrollToHighlight = false;
 
   String? _replyingToUserId;
   String? _replyingToUsername;
@@ -103,16 +107,6 @@ class _CommentScreenState extends State<CommentScreen> {
         .eq('postId', widget.postId)
         .order('timestamp', ascending: false);
     
-    if (_currentlyHighlightedId != null && _currentlyHighlightedId!.isNotEmpty) {
-      Timer(const Duration(seconds: 3), () {
-        if (mounted) {
-          setState(() {
-            _currentlyHighlightedId = null;
-          });
-        }
-      });
-    }
-
     Supabase.instance.client
         .from(kPostsCollection)
         .select(kPostOwnerUidField)
@@ -123,8 +117,79 @@ class _CommentScreenState extends State<CommentScreen> {
     }).catchError((e) => debugPrint("Couldn't load post owner for comment permissions: $e"));
   }
 
+  void _scrollToHighlightedComment(
+    List<Map<String, dynamic>> allDocs,
+    List<List<Map<String, dynamic>>> mainGroups,
+  ) {
+    final targetId = _currentlyHighlightedId;
+    if (targetId == null || targetId.isEmpty || _didAutoScrollToHighlight) return;
+
+    Map<String, dynamic>? targetComment;
+    for (final comment in allDocs) {
+      if (comment['id']?.toString() == targetId) {
+        targetComment = comment;
+        break;
+      }
+    }
+    if (targetComment == null) return;
+
+    final parentId = targetComment['parentCommentId']?.toString() ?? '';
+    final rootId = parentId.isNotEmpty ? parentId : targetId;
+    if (parentId.isNotEmpty) _expandedCommentIds.add(parentId);
+
+    final targetGroupIndex = mainGroups.indexWhere(
+      (group) => group.any((comment) => comment['id']?.toString() == rootId),
+    );
+    if (targetGroupIndex < 0) return;
+
+    _didAutoScrollToHighlight = true;
+    double estimatedOffset = 10;
+    for (var index = 0; index < targetGroupIndex; index++) {
+      final group = mainGroups[index];
+      final root = group.first;
+      final imageUrl = root['imageUrl']?.toString() ?? '';
+      estimatedOffset += group.length > 1 || imageUrl.isNotEmpty ? 180 : 82;
+      final rootId = root['id']?.toString() ?? '';
+      if (_expandedCommentIds.contains(rootId)) {
+        estimatedOffset += allDocs
+                .where((comment) => comment['parentCommentId']?.toString() == rootId)
+                .length *
+            64;
+      }
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_commentsScrollController.hasClients) return;
+      final position = _commentsScrollController.position;
+      final targetOffset = estimatedOffset.clamp(0.0, position.maxScrollExtent).toDouble();
+      await _commentsScrollController.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOut,
+      );
+      if (!mounted) return;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final anchorContext = _highlightAnchorKey.currentContext;
+      if (anchorContext != null) {
+        await Scrollable.ensureVisible(
+          anchorContext,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut,
+          alignment: 0.25,
+        );
+      }
+      if (!mounted) return;
+      _highlightTimer?.cancel();
+      _highlightTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted) setState(() => _currentlyHighlightedId = null);
+      });
+    });
+  }
+
   @override
   void dispose() {
+    _highlightTimer?.cancel();
+    _commentsScrollController.dispose();
     _commentController.dispose();
     _focusNode.dispose();
     super.dispose();
@@ -459,16 +524,41 @@ class _CommentScreenState extends State<CommentScreen> {
     if (_replyingToUsername != null) _cancelReply();
 
     try {
-      await Supabase.instance.client.from(kCommentsCollection).insert({
-        'postId': widget.postId,
-        'userId': currentUser.id,
-        'commentText': '',
-        'imageUrl': imageUrl,
-        'replyToUserId': repliedUserId,
-        'replyToUsername': replyUsername,
-        'parentCommentId': parentId,
-      });
+      final insertedComment = await Supabase.instance.client
+          .from(kCommentsCollection)
+          .insert({
+            'postId': widget.postId,
+            'userId': currentUser.id,
+            'commentText': '',
+            'imageUrl': imageUrl,
+            'replyToUserId': repliedUserId,
+            'replyToUsername': replyUsername,
+            'parentCommentId': parentId,
+          })
+          .select('id')
+          .single();
+      final createdCommentId = insertedComment['id']?.toString() ?? '';
+
       if (parentId != null) setState(() { _expandedCommentIds.add(parentId); });
+
+      String targetOwnerId = repliedUserId ?? '';
+      if (targetOwnerId.isEmpty) {
+        final postDoc = await Supabase.instance.client
+            .from(kPostsCollection)
+            .select(kPostOwnerUidField)
+            .eq('id', widget.postId)
+            .maybeSingle();
+        targetOwnerId = postDoc?[kPostOwnerUidField]?.toString() ?? '';
+      }
+      if (targetOwnerId.isNotEmpty && targetOwnerId != currentUser.id) {
+        await sendNotification(
+          targetOwnerId: targetOwnerId,
+          type: 'comment',
+          message: parentId != null ? 'replied to your comment' : 'commented on your post',
+          targetPostId: widget.postId,
+          commentId: createdCommentId,
+        );
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -511,16 +601,19 @@ class _CommentScreenState extends State<CommentScreen> {
     _cancelReply();
 
     try {
-      await Supabase.instance.client
+      final insertedComment = await Supabase.instance.client
           .from(kCommentsCollection)
           .insert({
-        'postId': widget.postId,
-        'userId': currentUser.id,
-        'commentText': finalCommentText,
-        'replyToUserId': repliedUserId,
-        'replyToUsername': replyUsername,
-        'parentCommentId': parentId, // Stores parent comment ID if it's a reply
-      });
+            'postId': widget.postId,
+            'userId': currentUser.id,
+            'commentText': finalCommentText,
+            'replyToUserId': repliedUserId,
+            'replyToUsername': replyUsername,
+            'parentCommentId': parentId,
+          })
+          .select('id')
+          .single();
+      final createdCommentId = insertedComment['id']?.toString() ?? '';
 
       if (parentId != null) {
         setState(() {
@@ -536,6 +629,7 @@ class _CommentScreenState extends State<CommentScreen> {
               type: 'comment',
               message: 'replied to your comment',
               targetPostId: widget.postId,
+              commentId: createdCommentId,
             );
           }
         } else {
@@ -554,6 +648,7 @@ class _CommentScreenState extends State<CommentScreen> {
                 type: 'comment',
                 message: 'commented on your post',
                 targetPostId: widget.postId,
+                commentId: createdCommentId,
               );
             }
           }
@@ -842,8 +937,10 @@ class _CommentScreenState extends State<CommentScreen> {
                     }).toList();
 
                     final mainGroups = _groupConsecutiveImageComments(mainComments);
+                    _scrollToHighlightedComment(allDocs, mainGroups);
 
                     return ListView.builder(
+                      controller: _commentsScrollController,
                       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                       itemCount: mainGroups.length,
                       itemBuilder: (context, index) {
@@ -851,10 +948,21 @@ class _CommentScreenState extends State<CommentScreen> {
                         final parentData = group.first;
                         final String parentId = parentData['id'].toString();
 
+                        final highlightedId = _currentlyHighlightedId;
+                        final childReplies = allDocs.where((data) {
+                          return data['parentCommentId']?.toString() == parentId;
+                        }).toList();
+                        final containsHighlightedComment =
+                            highlightedId != null &&
+                            (group.any((comment) => comment['id']?.toString() == highlightedId) ||
+                                childReplies.any((comment) => comment['id']?.toString() == highlightedId));
+
                         if (group.length > 1) {
                           final imageUrls = group.map((c) => c['imageUrl'] as String).toList();
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
+                          return KeyedSubtree(
+                            key: containsHighlightedComment ? _highlightAnchorKey : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
                             child: GestureDetector(
                               onLongPress: () => _showCommentOptions(
                                 commentId: parentId,
@@ -893,17 +1001,15 @@ class _CommentScreenState extends State<CommentScreen> {
                                 ),
                               ),
                             ),
+                          ),
                           );
                         }
-
-                        final childReplies = allDocs.where((data) {
-                          return data['parentCommentId'] == parentId;
-                        }).toList();
 
                         final sortedChildReplies = childReplies.reversed.toList();
                         bool isExpanded = _expandedCommentIds.contains(parentId);
 
                         return Column(
+                          key: containsHighlightedComment ? _highlightAnchorKey : null,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _buildCommentTile(
