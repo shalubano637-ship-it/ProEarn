@@ -509,21 +509,12 @@ class _RoomChatPageState extends State<RoomChatPage> {
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
                         onLongPress: () => _showMessageOptions(m, mine),
-                        child: Container(
+                        child: SharedChatBubbleSurface(
                           key: groupEnd > index ? null : _messageKeys.putIfAbsent(messageId, () => GlobalKey()),
-                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: EdgeInsets.all(imageUrl.isNotEmpty && text.isEmpty ? 5 : 10),
-                          decoration: BoxDecoration(
-                            color: mine ? AppColors.accent : AppColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isHighlighted
-                                  ? AppColors.accent
-                                  : (mine ? AppColors.accent : AppColors.border),
-                              width: isHighlighted ? 2 : 1,
-                            ),
-                          ),
+                          isMe: mine,
+                          highlighted: isHighlighted,
+                          hasImage: imageUrl.isNotEmpty && text.isEmpty,
+                          maxWidthFactor: 0.78,
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             if (!mine) Text(name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.accent)),
                             if (replyText.isNotEmpty) GestureDetector(
