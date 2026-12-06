@@ -238,7 +238,8 @@ class _ReelsPageState extends State<ReelsPage> {
             }
 
             _prefetchImages(_shuffledDocs!);
-            
+            final int adInterval = _nextAdTarget + 1;
+
             return RefreshIndicator(
               onRefresh: _handleRefresh,
               color: AppColors.textPrimary,
@@ -250,7 +251,6 @@ class _ReelsPageState extends State<ReelsPage> {
                 // Count exactly the ads that will be inserted after each interval.
                 // The old fixed length~/5 count plus random ad positions created
                 // extra trailing page slots which reused the last post.
-                final int adInterval = _nextAdTarget + 1;
                 itemCount: _shuffledDocs!.length +
                     ((_shuffledDocs!.length - 1) ~/ adInterval),
                 physics: const AlwaysScrollableScrollPhysics(),
