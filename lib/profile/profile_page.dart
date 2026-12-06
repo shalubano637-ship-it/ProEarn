@@ -346,16 +346,22 @@ class _ProfilePageState extends State<ProfilePage> {
                               children: [
                                 if (canSeePrivateProfile && canViewRelationships) ...[
                                   GestureDetector(
-                                    onTap: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => FollowListPage(
-                                          title: "Followers",
-                                          users: userFollowersList,
-                                          allowRemoveFollowers: widget.isOwnProfile,
+                                    onTap: () {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => FollowListPage(
+                                            title: "Followers",
+                                            users: userFollowersList,
+                                            allowRemoveFollowers: widget.isOwnProfile,
+                                          ),
                                         ),
-                                      ),
-                                    ),
+                                      ).then((_) {
+                                        if (mounted && widget.isOwnProfile) {
+                                          _refreshProfile();
+                                        }
+                                      });
+                                    },
                                     child: Column(
                                       children: [
                                         Text(userFollowersList.length.toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
