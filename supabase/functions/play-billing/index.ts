@@ -124,8 +124,20 @@ Deno.serve(async (req) => {
           ledger.purchase_type !== "coin_pack") return json({ error: "Purchase not owned by this account" }, 403);
       const purchase = await playApi("purchases/products/" + encodeURIComponent(productId) +
         "/tokens/" + encodeURIComponent(purchaseToken));
-      if (Number(purchase.purchaseState) !== 0 || purchase.productId !== productId) {
-        return json({ error: "Google Play purchase is not valid" }, 409);
+      const purchaseState = Number(purchase.purchaseState);
+      const returnedProductId = typeof purchase.productId === "string" ? purchase.productId : "";
+      // The Android Publisher ProductPurchase.productId field is optional.
+      // The request itself is scoped to this productId; reject only when Google
+      // explicitly returns a different product ID.
+      if (purchaseState !== 0 || (returnedProductId !== "" && returnedProductId !== productId)) {
+        return json({
+          error: "Google Play purchase is not valid",
+          diagnostic: {
+            requestedProductId: productId,
+            returnedProductId,
+            purchaseState: Number.isFinite(purchaseState) ? purchaseState : null,
+          },
+        }, 409);
       }
       if (Number(purchase.consumptionState) !== 1) {
         await playApi("purchases/products/" + encodeURIComponent(productId) +
@@ -143,8 +155,11 @@ Deno.serve(async (req) => {
       const purchase = await playApi("purchases/products/" + encodeURIComponent(productId) +
         "/tokens/" + encodeURIComponent(purchaseToken));
       const purchaseState = Number(purchase.purchaseState);
-      const returnedProductId = String(purchase.productId ?? "");
-      if (purchaseState !== 0 || returnedProductId !== productId) {
+      const returnedProductId = typeof purchase.productId === "string" ? purchase.productId : "";
+      // ProductPurchase.productId is optional in Google's response. The API
+      // request is already scoped by PACKAGE + productId + purchaseToken.
+      // Only reject a product mismatch when Google explicitly returns an ID.
+      if (purchaseState !== 0 || (returnedProductId !== "" && returnedProductId !== productId)) {
         // Safe diagnostics only: never log or return the purchase token.
         console.warn("Google Play coin purchase rejected", {
           productId,
