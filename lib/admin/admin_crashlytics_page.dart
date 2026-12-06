@@ -166,7 +166,13 @@ class _AdminCrashlyticsPageState extends State<AdminCrashlyticsPage> {
     if (confirmed != true || !mounted) return;
     setState(() => _loading = true);
     try {
-      final result = await _invoke('delete', ids: ids);
+      Map<String, dynamic> result = {};
+      // The Edge Function accepts batches of up to 200 IDs. Chunk Select All
+      // so even a large selection can be removed without a request-size error.
+      for (var offset = 0; offset < ids.length; offset += 200) {
+        final batch = ids.skip(offset).take(200).toList();
+        result = await _invoke('delete', ids: batch);
+      }
       final rows = (result['events'] as List? ?? const [])
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
