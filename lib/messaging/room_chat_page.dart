@@ -528,49 +528,14 @@ class _RoomChatPageState extends State<RoomChatPage> {
                           maxWidthFactor: 0.78,
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             if (!mine) Text(name, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.accent)),
-                            if (replyText.isNotEmpty) GestureDetector(
-                              onTap: replyId == null ? null : () => _scrollToMessage(replyId),
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(7),
-                                margin: const EdgeInsets.only(bottom: 6),
-                                decoration: BoxDecoration(
-                                  color: isHighlighted
-                                      ? AppColors.accent.withOpacity(.22)
-                                      : Colors.black.withOpacity(.12),
-                                  borderRadius: BorderRadius.circular(9),
-                                  border: isHighlighted ? Border.all(color: AppColors.accent) : null,
-                                ),
-                                child: Row(
-                                  children: [
-                                    if ((m['reply_image_url']?.toString().isNotEmpty ?? false)) ...[
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(5),
-                                        child: Image.network(
-                                          m['reply_image_url'].toString(),
-                                          width: 34,
-                                          height: 34,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (_, __, ___) => const Icon(Icons.image_not_supported_outlined, size: 24),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 7),
-                                    ],
-                                    Expanded(
-                                      child: Text(
-                                        replyText.isNotEmpty ? replyText : ((m['reply_image_url']?.toString().isNotEmpty ?? false) ? 'Photo' : 'Message'),
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: mine ? AppColors.textOnAccent : AppColors.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                            if (replyText.isNotEmpty || (m['reply_image_url']?.toString().isNotEmpty ?? false))
+                              SharedChatReplyPreview(
+                                text: replyText,
+                                imageUrl: m['reply_image_url']?.toString(),
+                                isMe: mine,
+                                highlighted: isHighlighted,
+                                onTap: replyId == null ? null : () => _scrollToMessage(replyId),
                               ),
-                            ),
                             if (m['has_voice_attachment'] == true)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 2),
