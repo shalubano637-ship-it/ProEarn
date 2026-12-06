@@ -254,7 +254,7 @@ Deno.serve(async (request) => {
 
       if (rows.length) {
         const { error: upsertError } = await admin.from("crashlytics_events")
-          .upsert(rows, { onConflict: "event_id", ignoreDuplicates: true });
+          .upsert(rows, { onConflict: "event_id" });
         if (upsertError) throw upsertError;
       }
       return json({ success: true, synced: rows.length, ...(await listEvents()) });
