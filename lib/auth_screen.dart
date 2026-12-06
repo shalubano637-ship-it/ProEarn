@@ -419,6 +419,8 @@ class _LoginPageState extends State<LoginPage> {
           'googleIdToken': googleIdToken,
           'termsAcceptedAt': DateTime.now().toUtc().toIso8601String(),
           'termsVersion': kCurrentTermsVersion,
+          'isSignUp': !isLogin,
+          'referralCode': isLogin ? '' : referralCodeController.text.trim().toUpperCase(),
         },
       );
       final customToken = bridge['customToken']?.toString();
