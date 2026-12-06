@@ -170,6 +170,21 @@ Deno.serve(async (req) => {
         if (!referrer) return json({ error: "Referral code is invalid." }, 400);
         referredBy = String(referrer.uid);
       }
+      let ownReferralCode = "";
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const candidate = makeReferralCode();
+        const { data: existingCode, error: lookupError } = await db.from("users")
+          .select("uid")
+          .eq("referralCode", candidate)
+          .limit(1);
+        if (lookupError) throw lookupError;
+        if (!existingCode?.length) {
+          ownReferralCode = candidate;
+          break;
+        }
+      }
+      if (!ownReferralCode) throw new Error("Could not allocate referral code");
+
       const { error: profileInsertError } = await db.from("users").insert({
         uid: firebaseUser.uid,
         userName: username,
@@ -177,7 +192,7 @@ Deno.serve(async (req) => {
         fullName: username,
         termsAcceptedAt,
         termsVersion,
-        referralCode: makeReferralCode(),
+        referralCode: ownReferralCode,
         referredBy,
         isEmailVerified: true,
         profileSetupCompleted: false,
