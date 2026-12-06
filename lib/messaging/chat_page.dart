@@ -961,6 +961,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                               final bool removedForEveryone = msg['deletedForEveryone'] == true;
                               final replyToId = msg['replyToMessageId'] as String?;
                               final repliedMsg = replyToId != null ? byId[replyToId] : null;
+                              final repliedMsgRemoved = repliedMsg?['deletedForEveryone'] == true;
+                              final repliedMsgHasImage = repliedMsg?['imageUrl'] != null && !repliedMsgRemoved;
+                              final repliedMsgHasVoice = repliedMsg?['voicePath'] != null && !repliedMsgRemoved;
+                              final repliedMsgPreviewText = repliedMsg == null
+                                  ? ''
+                                  : repliedMsgRemoved
+                                      ? 'Message removed'
+                                      : ((repliedMsg['text'] ?? (repliedMsgHasImage
+                                          ? '📷 Photo'
+                                          : (repliedMsgHasVoice ? '🎙️ Voice message' : ''))) as String);
                               final bool isGift = ((msg['text'] ?? '') as String).startsWith('🎁');
                               final String msgId = msg['id'] as String;
                               final bool isHighlighted = msgId == _highlightedMessageId;
@@ -994,9 +1004,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
                                                   if (repliedMsg != null)
-                                                    GestureDetector(
+                                                    SharedChatReplyPreview(
+                                                      text: repliedMsgPreviewText,
+                                                      imageUrl: repliedMsgHasImage ? repliedMsg['imageUrl']?.toString() : null,
+                                                      isMe: isMe,
+                                                      highlighted: isHighlighted,
                                                       onTap: () => _scrollToMessage(repliedMsg['id'] as String),
-                                                      child: _ReplyPreviewChip(message: repliedMsg, isMe: isMe),
                                                     ),
                                                   if (msg['voicePath'] != null)
                                                     Padding(
@@ -1142,38 +1155,6 @@ String _formatTime(DateTime dt) {
   final minute = dt.minute.toString().padLeft(2, '0');
   final period = dt.hour >= 12 ? "PM" : "AM";
   return "$hour12:$minute $period";
-}
-
-class _ReplyPreviewChip extends StatelessWidget {
-  final Map<String, dynamic> message;
-  final bool isMe;
-  const _ReplyPreviewChip({required this.message, required this.isMe});
-
-  @override
-  Widget build(BuildContext context) {
-    final removed = message['deletedForEveryone'] == true;
-    final hasImage = message['imageUrl'] != null && !removed;
-    final hasVoice = message['voicePath'] != null && !removed;
-    final text = removed
-        ? "Message removed"
-        : ((message['text'] ?? (hasImage ? "📷 Photo" : (hasVoice ? "🎙️ Voice message" : ''))) as String);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: (isMe ? AppColors.textOnAccent : AppColors.textPrimary).withOpacity(0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border(left: BorderSide(color: isMe ? AppColors.textOnAccent : AppColors.accent, width: 3)),
-      ),
-      child: Text(
-        text.isEmpty ? "📷 Photo" : text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: (isMe ? AppColors.textOnAccent : AppColors.textPrimary).withOpacity(0.85)),
-      ),
-    );
-  }
 }
 
 class _BlockedBanner extends StatelessWidget {
