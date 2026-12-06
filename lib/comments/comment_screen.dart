@@ -161,7 +161,7 @@ class _CommentScreenState extends State<CommentScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || !_commentsScrollController.hasClients) return;
       final position = _commentsScrollController.position;
-      final targetOffset = estimatedOffset.clamp(0.0, position.maxScrollExtent);
+      final targetOffset = estimatedOffset.clamp(0.0, position.maxScrollExtent).toDouble();
       await _commentsScrollController.animateTo(
         targetOffset,
         duration: const Duration(milliseconds: 300),
@@ -1001,6 +1001,7 @@ class _CommentScreenState extends State<CommentScreen> {
                                 ),
                               ),
                             ),
+                          ),
                           );
                         }
 
