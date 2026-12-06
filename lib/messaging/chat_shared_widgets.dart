@@ -132,6 +132,80 @@ class SharedChatBubbleSurface extends StatelessWidget {
 }
 
 
+
+/// Shared quoted-message preview used inside both kinds of message bubble.
+class SharedChatReplyPreview extends StatelessWidget {
+  final String text;
+  final String? imageUrl;
+  final bool isMe;
+  final bool highlighted;
+  final VoidCallback? onTap;
+
+  const SharedChatReplyPreview({
+    super.key,
+    required this.text,
+    required this.isMe,
+    this.imageUrl,
+    this.highlighted = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = imageUrl != null && imageUrl!.isNotEmpty;
+    final foreground = isMe ? AppColors.textOnAccent : AppColors.textPrimary;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(7),
+        margin: const EdgeInsets.only(bottom: 6),
+        decoration: BoxDecoration(
+          color: highlighted
+              ? AppColors.accent.withOpacity(.22)
+              : foreground.withOpacity(.12),
+          borderRadius: BorderRadius.circular(9),
+          border: Border(
+            left: BorderSide(
+              color: highlighted ? AppColors.accent : (isMe ? foreground : AppColors.accent),
+              width: 3,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            if (hasImage) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: Image.network(
+                  imageUrl!,
+                  width: 34,
+                  height: 34,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      const Icon(Icons.image_not_supported_outlined, size: 24),
+                ),
+              ),
+              const SizedBox(width: 7),
+            ],
+            Expanded(
+              child: Text(
+                text.isNotEmpty ? text : (hasImage ? 'Photo' : 'Message'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: isMe ? AppColors.textOnAccent : AppColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Shared reply strip shown immediately above the composer in both chat types.
 class SharedChatReplyBar extends StatelessWidget {
   final String text;
