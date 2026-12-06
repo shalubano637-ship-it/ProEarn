@@ -19,6 +19,9 @@ import 'chat_image_preview_page.dart';
 import 'chat_multi_image_preview_page.dart';
 import 'messages_list_page.dart';
 import 'voice_message_widgets.dart';
+import 'chat_app_link_text.dart';
+import 'chat_link_navigation.dart';
+import 'chat_shared_widgets.dart';
 
 class ChatPage extends StatefulWidget {
   final String otherUid;
@@ -748,64 +751,27 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _showMessageOptions(Map<String, dynamic> msg, bool isMe, {bool isGift = false}) {
     final createdAt = DateTime.tryParse(msg['createdAt']?.toString() ?? '');
     final hasText = ((msg['text'] ?? '') as String).isNotEmpty;
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (createdAt != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14, bottom: 6),
-                  child: Text(
-                    "Sent ${_formatDayMonth(createdAt)} at ${_formatTime(createdAt)}",
-                    style: const TextStyle(color: AppColors.textTertiary, fontSize: 12),
-                  ),
-                ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.reply),
-                title: const Text("Reply"),
-                onTap: () { Navigator.pop(sheetContext); _startReply(msg); },
-              ),
-              if (!isGift) ...[
-                if (hasText)
-                  ListTile(
-                    leading: const Icon(Icons.copy),
-                    title: const Text("Copy"),
-                    onTap: () { Navigator.pop(sheetContext); _copyText(msg); },
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.forward),
-                  title: const Text("Forward"),
-                  onTap: () { Navigator.pop(sheetContext); _forwardMessage(msg); },
-                ),
-                ListTile(
-                  leading: Icon(Icons.delete_outline, color: isMe ? AppColors.error : AppColors.textPrimary),
-                  title: Text(
-                    isMe ? "Remove for everyone" : "Remove for me",
-                    style: TextStyle(color: isMe ? AppColors.error : null),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    isMe ? _removeForEveryone(msg) : _removeForMe(msg);
-                  },
-                ),
-                if (!isMe)
-                  ListTile(
-                    leading: const Icon(Icons.flag_outlined, color: AppColors.error),
-                    title: const Text("Report", style: TextStyle(color: AppColors.error)),
-                    onTap: () { Navigator.pop(sheetContext); _openReportMessageSheet(msg); },
-                  ),
-              ],
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
+    SharedChatActionSheet.show(
+      context,
+      header: createdAt == null
+          ? null
+          : "Sent ${_formatDayMonth(createdAt)} at ${_formatTime(createdAt)}",
+      onReply: () => _startReply(msg),
+      canCopy: !isGift && hasText,
+      onCopy: () => _copyText(msg),
+      canForward: !isGift,
+      onForward: () => _forwardMessage(msg),
+      deleteLabel: isGift ? null : (isMe ? "Remove for everyone" : "Remove for me"),
+      onDelete: isGift
+          ? null
+          : () {
+              if (isMe) {
+                _removeForEveryone(msg);
+              } else {
+                _removeForMe(msg);
+              }
+            },
+      onReport: !isGift && !isMe ? () => _openReportMessageSheet(msg) : null,
     );
   }
 
@@ -973,7 +939,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   key: _messageKeys[groupKeyId],
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    if (showDateSeparator) _DateSeparator(date: createdAt),
+                                    if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
                                     Align(
                                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                                       child: GestureDetector(
@@ -995,6 +961,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                               final bool removedForEveryone = msg['deletedForEveryone'] == true;
                               final replyToId = msg['replyToMessageId'] as String?;
                               final repliedMsg = replyToId != null ? byId[replyToId] : null;
+                              final repliedMsgRemoved = repliedMsg?['deletedForEveryone'] == true;
+                              final repliedMsgHasImage = repliedMsg?['imageUrl'] != null && !repliedMsgRemoved;
+                              final repliedMsgHasVoice = repliedMsg?['voicePath'] != null && !repliedMsgRemoved;
+                              final repliedMsgPreviewText = repliedMsg == null
+                                  ? ''
+                                  : repliedMsgRemoved
+                                      ? 'Message removed'
+                                      : ((repliedMsg['text'] ?? (repliedMsgHasImage
+                                          ? '📷 Photo'
+                                          : (repliedMsgHasVoice ? '🎙️ Voice message' : ''))) as String);
                               final bool isGift = ((msg['text'] ?? '') as String).startsWith('🎁');
                               final String msgId = msg['id'] as String;
                               final bool isHighlighted = msgId == _highlightedMessageId;
@@ -1005,27 +981,17 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                 key: _messageKeys[msgId],
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (showDateSeparator) _DateSeparator(date: createdAt),
+                                  if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
                                   GestureDetector(
                                     onLongPress: removedForEveryone ? null : () => _showMessageOptions(msg, isMe, isGift: isGift),
                                     child: Align(
                                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                                      child: AnimatedContainer(
-                                        duration: const Duration(milliseconds: 300),
-                                        margin: const EdgeInsets.symmetric(vertical: 4),
-                                        padding: EdgeInsets.symmetric(
-                                          horizontal: (msg['imageUrl'] != null && !removedForEveryone) ? 4 : 14,
-                                          vertical: (msg['imageUrl'] != null && !removedForEveryone) ? 4 : 10,
-                                        ),
-                                        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-                                        decoration: BoxDecoration(
-                                          color: removedForEveryone
-                                              ? AppColors.surface
-                                              : isHighlighted
-                                                  ? AppColors.warning.withOpacity(0.35)
-                                                  : (isMe ? AppColors.accent : AppColors.surfaceElevated),
-                                          borderRadius: BorderRadius.circular(16),
-                                        ),
+                                      child: SharedChatBubbleSurface(
+                                        isMe: isMe,
+                                        highlighted: isHighlighted,
+                                        removed: removedForEveryone,
+                                        hasImage: msg['imageUrl'] != null,
+                                        maxWidthFactor: 0.75,
                                         child: removedForEveryone
                                             ? const Padding(
                                                 padding: EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -1038,9 +1004,12 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                 crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
                                                   if (repliedMsg != null)
-                                                    GestureDetector(
+                                                    SharedChatReplyPreview(
+                                                      text: repliedMsgPreviewText,
+                                                      imageUrl: repliedMsgHasImage ? repliedMsg['imageUrl']?.toString() : null,
+                                                      isMe: isMe,
+                                                      highlighted: isHighlighted,
                                                       onTap: () => _scrollToMessage(repliedMsg['id'] as String),
-                                                      child: _ReplyPreviewChip(message: repliedMsg, isMe: isMe),
                                                     ),
                                                   if (msg['voicePath'] != null)
                                                     Padding(
@@ -1092,9 +1061,10 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                   if (((msg['text'] ?? '') as String).isNotEmpty)
                                                     Padding(
                                                       padding: EdgeInsets.only(top: msg['imageUrl'] != null ? 6 : 0, left: msg['imageUrl'] != null ? 6 : 0, right: msg['imageUrl'] != null ? 6 : 0),
-                                                      child: Text(
-                                                        msg['text'] ?? '',
+                                                      child: ChatAppLinkText(
+                                                        text: msg['text'] ?? '',
                                                         style: TextStyle(color: isMe ? AppColors.textOnAccent : AppColors.textPrimary),
+                                                        onOpenLink: (link) => openProSNChatLink(context, link),
                                                       ),
                                                     ),
                                                 ],
@@ -1109,53 +1079,22 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         },
                       ),
           ),
-          if (_replyingTo != null) _ReplyComposerBar(message: _replyingTo!, onCancel: _cancelReply),
+          if (_replyingTo != null) SharedChatReplyBar(
+              text: (_replyingTo!['text'] ?? '').toString(),
+              hasImage: _replyingTo!['imageUrl'] != null,
+              hasVoice: _replyingTo!['voicePath'] != null,
+              removed: _replyingTo!['deletedForEveryone'] == true,
+              onCancel: _cancelReply,
+            ),
           if (!(_iBlockedThem || _theyBlockedMe))
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      tooltip: "Camera",
-                      onPressed: () => _pickAndSendImage(ImageSource.camera),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        textCapitalization: TextCapitalization.sentences,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        maxLines: 4,
-                        minLines: 1,
-                        decoration: InputDecoration(
-                          hintText: "Message...",
-                          filled: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                          suffixIcon: Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: VoiceRecorderButton(onSend: _sendVoiceMessage),
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.image_outlined),
-                      tooltip: "Gallery",
-                      onPressed: _pickAndSendMultipleImages,
-                    ),
-                    IconButton(
-                      icon: _isSending
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.send),
-                      tooltip: "Send message",
-                      onPressed: _isSending ? null : () => _sendMessage(),
-                    ),
-                  ],
-                ),
-              ),
+            SharedChatComposer(
+              controller: _messageController,
+              hintText: "Message...",
+              isSending: _isSending,
+              onCamera: () => _pickAndSendImage(ImageSource.camera),
+              onGallery: _pickAndSendMultipleImages,
+              onSend: () => _sendMessage(),
+              onVoiceSend: _sendVoiceMessage,
             ),
         ],
       ),
@@ -1216,98 +1155,6 @@ String _formatTime(DateTime dt) {
   final minute = dt.minute.toString().padLeft(2, '0');
   final period = dt.hour >= 12 ? "PM" : "AM";
   return "$hour12:$minute $period";
-}
-
-class _DateSeparator extends StatelessWidget {
-  final DateTime date;
-  const _DateSeparator({required this.date});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.pillRadius),
-          child: Text(_formatDayMonth(date), style: const TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.w600)),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReplyPreviewChip extends StatelessWidget {
-  final Map<String, dynamic> message;
-  final bool isMe;
-  const _ReplyPreviewChip({required this.message, required this.isMe});
-
-  @override
-  Widget build(BuildContext context) {
-    final removed = message['deletedForEveryone'] == true;
-    final hasImage = message['imageUrl'] != null && !removed;
-    final hasVoice = message['voicePath'] != null && !removed;
-    final text = removed
-        ? "Message removed"
-        : ((message['text'] ?? (hasImage ? "📷 Photo" : (hasVoice ? "🎙️ Voice message" : ''))) as String);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: (isMe ? AppColors.textOnAccent : AppColors.textPrimary).withOpacity(0.12),
-        borderRadius: BorderRadius.circular(8),
-        border: Border(left: BorderSide(color: isMe ? AppColors.textOnAccent : AppColors.accent, width: 3)),
-      ),
-      child: Text(
-        text.isEmpty ? "📷 Photo" : text,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12, color: (isMe ? AppColors.textOnAccent : AppColors.textPrimary).withOpacity(0.85)),
-      ),
-    );
-  }
-}
-
-class _ReplyComposerBar extends StatelessWidget {
-  final Map<String, dynamic> message;
-  final VoidCallback onCancel;
-  const _ReplyComposerBar({required this.message, required this.onCancel});
-
-  @override
-  Widget build(BuildContext context) {
-    final removed = message['deletedForEveryone'] == true;
-    final hasImage = message['imageUrl'] != null && !removed;
-    final hasVoice = message['voicePath'] != null && !removed;
-    final text = removed ? "Message removed" : ((message['text'] ?? '') as String);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.reply, size: 18, color: AppColors.accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text.isEmpty ? (hasImage ? "📷 Photo" : (hasVoice ? "🎙️ Voice message" : "Message")) : text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close, size: 18),
-            tooltip: "Cancel reply",
-            onPressed: onCancel,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _BlockedBanner extends StatelessWidget {
