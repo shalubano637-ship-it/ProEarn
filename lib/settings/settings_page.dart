@@ -9,6 +9,7 @@ import 'privacy_page.dart';
 import 'theme_settings_page.dart';
 import '../models.dart';
 import '../admin/admin_reports_page.dart';
+import '../admin/admin_crashlytics_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -33,7 +34,7 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final currentEmail =
         FirebaseAuth.instance.currentUser?.email?.toLowerCase().trim();
-    final isAdmin = currentEmail == kAdminEmail.toLowerCase();
+    final isAdmin = isAppAdminEmail(currentEmail);
 
     return Scaffold(
       body: ListView(
@@ -74,6 +75,12 @@ class SettingsPage extends StatelessWidget {
               icon: Icons.shield_outlined,
               title: "Admin Panel",
               page: const AdminReportsPage(),
+            ),
+            buildTile(
+              context: context,
+              icon: Icons.monitor_heart_outlined,
+              title: "Crash & Stability",
+              page: const AdminCrashlyticsPage(),
             ),
           ],
         ],

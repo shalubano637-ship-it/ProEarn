@@ -54,29 +54,20 @@ class PushService {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
 
-    final client = Supabase.instance.client;
-
     if (isEnabled) {
       final fcmEnabled = await FcmService.enableForCurrentUser();
-
       if (fcmEnabled) {
-        await client.from(kUsersCollection).update({
-          'pushNotificationsEnabled': true,
-          'notifyLikes': true,
-          'notifyComments': true,
-          'notifyGets': true,
-          'notifyFollow': true,
-          'notifyMessages': true,
-        }).eq('uid', currentUser.uid);
         debugPrint("Push notifications enabled with FCM.");
       } else {
-        debugPrint("Push notifications were not enabled because permission was denied.");
+        debugPrint(
+          "Push notifications were not enabled: ${FcmService.lastEnableError ?? 'permission unavailable'}",
+        );
       }
     } else {
-      await FcmService.disableForCurrentUser();
-      await client.from(kUsersCollection).update({
-        'pushNotificationsEnabled': false,
-      }).eq('uid', currentUser.uid);
+      final disabled = await FcmService.disableForCurrentUser();
+      if (!disabled) {
+        debugPrint(FcmService.lastDisableError ?? 'Could not disable push notifications.');
+      }
     }
   }
 
@@ -84,10 +75,15 @@ class PushService {
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) return;
 
-    await Supabase.instance.client
-        .from(kUsersCollection)
-        .update({fieldKey: value})
-        .eq('uid', currentUser.uid);
+    try {
+      await Supabase.instance.client
+          .from(kUsersCollection)
+          .update({fieldKey: value})
+          .eq('uid', currentUser.uid);
+    } catch (error, stackTrace) {
+      debugPrint('Could not update notification preference $fieldKey: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 }
 

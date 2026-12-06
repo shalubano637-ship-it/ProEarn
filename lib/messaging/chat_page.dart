@@ -36,7 +36,8 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   final ImagePicker _picker = ImagePicker();
 
   final Map<String, GlobalKey> _messageKeys = {};
-  final Map<String, int> _messageFlatIndex = {}; // messageId -> its index in `groups`, refreshed every build
+  final Map<String, int> _messageFlatIndex = {}; // messageId -> its index in `groups`.
+  final Map<Key, int> _messageKeyToIndex = {}; // Lets slivers preserve keyed rows when new messages reorder the list.
   int _lastGroupsCount = 0;
   String? _highlightedMessageId;
 
@@ -71,6 +72,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   String? _loadError;
   Map<String, dynamic>? _replyingTo;
   Stream<List<Map<String, dynamic>>>? _messagesStream;
+  final List<Map<String, dynamic>> _optimisticMessages = <Map<String, dynamic>>[];
 
   bool _iBlockedThem = false;
   bool _theyBlockedMe = false;
@@ -160,22 +162,86 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     }
   }
 
-  // Retain the existing polling fallback because it also recovers chats
-  // when a device's Realtime connection silently drops.
-  Stream<List<Map<String, dynamic>>> _pollMessages(String conversationId) async* {
-    while (mounted) {
-      try {
-        final rows = await Supabase.instance.client
-            .from('messages')
-            .select()
-            .eq('conversationId', conversationId)
-            .order('createdAt', ascending: true);
-        yield List<Map<String, dynamic>>.from(rows);
-      } catch (e) {
-        debugPrint('Chat message refresh failed: $e');
-      }
-      await Future.delayed(const Duration(seconds: 15));
+  // Supabase Realtime delivers new messages to the open chat immediately.
+  // The messages table is already in the supabase_realtime publication and
+  // its participant-only SELECT policy protects this subscription.
+  Stream<List<Map<String, dynamic>>> _watchMessages(String conversationId) {
+    return Supabase.instance.client
+        .from('messages')
+        .stream(primaryKey: ['id'])
+        .eq('conversationId', conversationId)
+        .order('createdAt', ascending: true);
+  }
+
+  bool _sameAsPendingMessage(
+    Map<String, dynamic> serverMessage,
+    Map<String, dynamic> pendingMessage,
+  ) {
+    if (serverMessage['senderId'] != pendingMessage['senderId'] ||
+        serverMessage['text'] != pendingMessage['text'] ||
+        serverMessage['imageUrl'] != pendingMessage['imageUrl'] ||
+        serverMessage['replyToMessageId'] != pendingMessage['replyToMessageId']) {
+      return false;
     }
+
+    try {
+      final serverTime = DateTime.parse(serverMessage['createdAt'].toString());
+      final pendingTime = DateTime.parse(pendingMessage['createdAt'].toString());
+      return serverTime.difference(pendingTime).inSeconds.abs() <= 5;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  List<Map<String, dynamic>> _mergePendingMessages(
+    List<Map<String, dynamic>> serverMessages,
+  ) {
+    final merged = List<Map<String, dynamic>>.from(serverMessages);
+    final serverIds = serverMessages.map((message) => message['id'].toString()).toSet();
+    final confirmedPendingIds = <String>{};
+
+    for (final pending in _optimisticMessages) {
+      final pendingId = pending['id'].toString();
+      final existsOnServer = serverIds.contains(pendingId) ||
+          serverMessages.any((message) => _sameAsPendingMessage(message, pending));
+
+      if (existsOnServer) {
+        confirmedPendingIds.add(pendingId);
+      } else {
+        merged.add(pending);
+      }
+    }
+
+    if (confirmedPendingIds.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final before = _optimisticMessages.length;
+        _optimisticMessages.removeWhere(
+          (message) => confirmedPendingIds.contains(message['id'].toString()),
+        );
+        if (_optimisticMessages.length != before) setState(() {});
+      });
+    }
+
+    merged.sort((a, b) {
+      final aTime = DateTime.tryParse(a['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      final bTime = DateTime.tryParse(b['createdAt']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0);
+      return aTime.compareTo(bTime);
+    });
+    return merged;
+  }
+
+  void _scrollToLatestMessage() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+    });
   }
 
   Future<void> _initConversation() async {
@@ -188,7 +254,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           _conversationId = id as String;
-          _messagesStream = _pollMessages(id as String);
+          _messagesStream = _watchMessages(id as String);
         });
       }
       Supabase.instance.client
@@ -206,18 +272,58 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
     if (text.isEmpty && imageUrl == null) return;
     if (_conversationId == null || _isSending) return;
 
-    setState(() { _isSending = true; });
-    _messageController.clear();
-    final replyId = _replyingTo?['id'] as String?;
-    setState(() { _replyingTo = null; });
+    final conversationId = _conversationId!;
+    final senderId = FirebaseAuth.instance.currentUser?.uid;
+    if (senderId == null) return;
+
+    final replyId = _replyingTo?['id']?.toString();
+    final pendingId = 'pending-${DateTime.now().microsecondsSinceEpoch}';
+    final pendingMessage = <String, dynamic>{
+      'id': pendingId,
+      'conversationId': conversationId,
+      'senderId': senderId,
+      'text': text.isEmpty ? null : text,
+      'imageUrl': imageUrl,
+      'replyToMessageId': replyId,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'deletedForEveryone': false,
+      'deletedFor': <String>[],
+      'voicePath': null,
+      'voiceDurationMs': null,
+      'voiceListenLimit': null,
+      'voiceListenCount': 0,
+      'voiceSenderListenCount': 0,
+      'isSending': true,
+    };
+
+    // Render the outgoing bubble immediately, without waiting for the network.
+    setState(() {
+      _isSending = true;
+      _messageController.clear();
+      _replyingTo = null;
+      _optimisticMessages.add(pendingMessage);
+    });
+    _scrollToLatestMessage();
 
     try {
-      await Supabase.instance.client.rpc('send_message', params: {
-        'p_conversation_id': _conversationId,
+      final sentMessageId = await Supabase.instance.client.rpc('send_message', params: {
+        'p_conversation_id': conversationId,
         'p_text': text.isEmpty ? null : text,
         'p_image_url': imageUrl,
         'p_reply_to_message_id': replyId,
       });
+
+      if (mounted) {
+        setState(() {
+          final pendingIndex = _optimisticMessages.indexWhere(
+            (message) => message['id'] == pendingId,
+          );
+          if (pendingIndex != -1) {
+            _optimisticMessages[pendingIndex]['id'] = sentMessageId.toString();
+            _optimisticMessages[pendingIndex]['isSending'] = false;
+          }
+        });
+      }
 
       sendNotification(
         targetOwnerId: widget.otherUid,
@@ -226,15 +332,24 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       );
 
       Supabase.instance.client
-          .rpc('mark_conversation_read', params: {'p_conversation_id': _conversationId})
+          .rpc('mark_conversation_read', params: {'p_conversation_id': conversationId})
           .catchError((e) => debugPrint('mark_conversation_read failed: $e'));
     } catch (e) {
       debugPrint("send_message failed: $e");
       if (mounted) {
+        setState(() {
+          _optimisticMessages.removeWhere((message) => message['id'] == pendingId);
+          if (text.isNotEmpty) _messageController.text = text;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyErrorMessage(e, fallback: "Your message could not be sent. Please try again.")), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text(friendlyErrorMessage(
+              e,
+              fallback: "Your message could not be sent. Please try again.",
+            )),
+            backgroundColor: AppColors.error,
+          ),
         );
-        if (text.isNotEmpty) _messageController.text = text; // restore so the user doesn't lose what they typed
       }
     } finally {
       if (mounted) setState(() { _isSending = false; });
@@ -427,9 +542,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await Supabase.instance.client.rpc('delete_message_for_everyone', params: {'p_message_id': msg['id']});
       return true;
     } catch (e) {
+      debugPrint('delete_message_for_everyone failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't remove — please try again."), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text(friendlyErrorMessage(
+              e,
+              fallback: "Couldn't remove this message. Please try again.",
+            )),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
       return false;
@@ -441,9 +563,16 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       await Supabase.instance.client.rpc('hide_message_for_me', params: {'p_message_id': msg['id']});
       return true;
     } catch (e) {
+      debugPrint('hide_message_for_me failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Couldn't remove — please try again."), backgroundColor: AppColors.error),
+          SnackBar(
+            content: Text(friendlyErrorMessage(
+              e,
+              fallback: "Couldn't remove this message. Please try again.",
+            )),
+            backgroundColor: AppColors.error,
+          ),
         );
       }
       return false;
@@ -775,7 +904,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           if (!snapshot.hasData) {
                             return const Center(child: CircularProgressIndicator());
                           }
-                          final allMessages = snapshot.data!;
+                          final allMessages = _mergePendingMessages(snapshot.data!);
                           final messages = allMessages.where((m) {
                             final deletedFor = (m['deletedFor'] as List?)?.cast<String>() ?? const [];
                             if (deletedFor.contains(myUid)) return false;
@@ -798,11 +927,28 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                           final groups = chronologicalGroups.reversed.toList(growable: false);
                           _lastGroupsCount = groups.length;
 
+                          // The newest-first list changes indices whenever a new
+                          // message arrives. Tell SliverChildBuilderDelegate where
+                          // each GlobalKey moved so it never detaches/reuses a row
+                          // with stale inherited-widget dependents.
+                          _messageKeyToIndex.clear();
+                          for (var groupIndex = 0; groupIndex < groups.length; groupIndex++) {
+                            final groupKeyId = groups[groupIndex].last['id']?.toString();
+                            if (groupKeyId == null) continue;
+                            final rowKey = _messageKeys.putIfAbsent(
+                              groupKeyId,
+                              () => GlobalKey(),
+                            );
+                            _messageFlatIndex[groupKeyId] = groupIndex;
+                            _messageKeyToIndex[rowKey] = groupIndex;
+                          }
+
                           return ListView.builder(
                             controller: _scrollController,
                             reverse: true,
                             padding: const EdgeInsets.all(12),
                             itemCount: groups.length,
+                            findChildIndexCallback: (Key key) => _messageKeyToIndex[key],
                             itemBuilder: (context, index) {
                               final group = groups[index];
                               final bool isAlbum = group.length > 1;

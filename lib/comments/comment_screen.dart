@@ -745,27 +745,27 @@ class _CommentScreenState extends State<CommentScreen> {
                       ],
                       const SizedBox(height: 4),
                       
-                      Row(
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             _formatCommentTimestamp(timestamp),
                             style: const TextStyle(color: AppColors.textTertiary, fontSize: 11),
                           ),
-                          const SizedBox(width: 12),
                           GestureDetector(
                             onTap: () => _startReply(commentUid, name, cDoc['id'].toString()),
                             child: const Text(
-                              "Reply", 
+                              "Reply",
                               style: TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.bold),
                             ),
                           ),
-                          if (isEdited) ...[
-                            const SizedBox(width: 8),
+                          if (isEdited)
                             const Text(
                               "edited",
                               style: TextStyle(color: AppColors.textTertiary, fontSize: 11, fontStyle: FontStyle.italic),
                             ),
-                          ],
                         ],
                       ),
                     ],

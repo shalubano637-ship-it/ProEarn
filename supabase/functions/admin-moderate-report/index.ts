@@ -69,8 +69,11 @@ Deno.serve(async (req) => {
     return json({ error: "Authentication service is unavailable" }, 503);
   }
   if (!caller.email) return json({ error: "Unauthorized" }, 401);
+  const normalizedCallerEmail = caller.email.trim().toLowerCase();
   const { data: adminRow, error: adminError } = await admin.from("admins")
-    .select("email").eq("email", caller.email).maybeSingle();
+    .select("email")
+    .ilike("email", normalizedCallerEmail)
+    .maybeSingle();
   if (adminError || !adminRow) return json({ error: "Forbidden" }, 403);
 
   const body = await req.json().catch(() => ({}));

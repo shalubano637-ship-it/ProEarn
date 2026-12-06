@@ -191,7 +191,7 @@ class _SignupRewardsPopupState extends State<SignupRewardsPopup> {
                         physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 8,
                         crossAxisSpacing: 7,
-                        childAspectRatio: 0.62,
+                        childAspectRatio: 0.58,
                         children: days.map((day) {
                           final n = (day['day'] as num).toInt();
                           final tier = day['tier'].toString();
@@ -210,7 +210,7 @@ class _SignupRewardsPopupState extends State<SignupRewardsPopup> {
                                   ? const Color(0xFFFFE1A6)
                                   : const Color(0xFFF0F1F6);
                           return Container(
-                            padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+                            padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
                             decoration: BoxDecoration(
                               color: cardColor,
                               borderRadius: BorderRadius.circular(12),
@@ -221,9 +221,9 @@ class _SignupRewardsPopupState extends State<SignupRewardsPopup> {
                             ),
                             child: Column(children: [
                               Text('DAY $n', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFF34384A))),
-                              const SizedBox(height: 7),
-                              Icon(Icons.card_giftcard_rounded, size: 31, color: claimed ? const Color(0xFF26994A) : const Color(0xFFFF8500)),
                               const SizedBox(height: 5),
+                              Icon(Icons.card_giftcard_rounded, size: 28, color: claimed ? const Color(0xFF26994A) : const Color(0xFFFF8500)),
+                              const SizedBox(height: 3),
                               Expanded(child: Center(child: Text(_tierLabel(tier), textAlign: TextAlign.center, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF34384A))))),
                               if (claimed)
                                 const Icon(Icons.check_circle, color: Color(0xFF28A745), size: 20)
@@ -232,8 +232,10 @@ class _SignupRewardsPopupState extends State<SignupRewardsPopup> {
                                   width: double.infinity,
                                   child: FilledButton(
                                     style: FilledButton.styleFrom(
-                                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-                                      minimumSize: const Size(0, 27),
+                                      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                                      minimumSize: const Size(0, 24),
+                                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                      visualDensity: VisualDensity.compact,
                                       backgroundColor: const Color(0xFFFF8500),
                                       foregroundColor: Colors.white,
                                       textStyle: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),

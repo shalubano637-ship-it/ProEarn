@@ -13,6 +13,7 @@ class MessageRequestsPage extends StatefulWidget {
 
 class _MessageRequestsPageState extends State<MessageRequestsPage> {
   late Future<List<Map<String, dynamic>>> _future;
+  final Set<String> _busyRequestIds = <String>{};
 
   @override
   void initState() {
@@ -26,16 +27,28 @@ class _MessageRequestsPageState extends State<MessageRequestsPage> {
   }
 
   void _refresh() {
-    if (mounted) setState(() => _future = _load());
+    if (!mounted) return;
+    final nextFuture = _load();
+    setState(() {
+      _future = nextFuture;
+    });
   }
 
   Future<void> _accept(Map<String, dynamic> request) async {
+    final requestId = request['id']?.toString() ?? '';
+    if (requestId.isEmpty || _busyRequestIds.contains(requestId)) return;
+
+    setState(() => _busyRequestIds.add(requestId));
     try {
       await Supabase.instance.client.rpc('accept_message_request', params: {
-        'p_request_id': request['id'],
+        'p_request_id': requestId,
       });
       if (!mounted) return;
-      Navigator.push(
+
+      setState(() => _busyRequestIds.remove(requestId));
+      _refresh();
+
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => ChatPage(
@@ -43,20 +56,27 @@ class _MessageRequestsPageState extends State<MessageRequestsPage> {
             otherUserName: request['senderUserName']?.toString() ?? 'User',
           ),
         ),
-      ).then((_) => _refresh());
+      );
+      _refresh();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Could not accept request.'), backgroundColor: AppColors.error),
         );
       }
+    } finally {
+      if (mounted) setState(() => _busyRequestIds.remove(requestId));
     }
   }
 
   Future<void> _reject(Map<String, dynamic> request) async {
+    final requestId = request['id']?.toString() ?? '';
+    if (requestId.isEmpty || _busyRequestIds.contains(requestId)) return;
+
+    setState(() => _busyRequestIds.add(requestId));
     try {
       await Supabase.instance.client.rpc('reject_message_request', params: {
-        'p_request_id': request['id'],
+        'p_request_id': requestId,
       });
       _refresh();
     } catch (e) {
@@ -65,6 +85,8 @@ class _MessageRequestsPageState extends State<MessageRequestsPage> {
           const SnackBar(content: Text('Could not reject request.'), backgroundColor: AppColors.error),
         );
       }
+    } finally {
+      if (mounted) setState(() => _busyRequestIds.remove(requestId));
     }
   }
 
@@ -95,6 +117,8 @@ class _MessageRequestsPageState extends State<MessageRequestsPage> {
               final r = requests[index];
               final name = r['senderUserName']?.toString() ?? 'User';
               final profile = r['senderProfileUrl']?.toString() ?? '';
+              final requestId = r['id']?.toString() ?? '';
+              final busy = _busyRequestIds.contains(requestId);
               return ListTile(
                 leading: CircleAvatar(
                   backgroundImage: profile.isNotEmpty ? NetworkImage(profile) : null,
@@ -102,19 +126,19 @@ class _MessageRequestsPageState extends State<MessageRequestsPage> {
                 ),
                 title: Text(name),
                 subtitle: const Text('Wants to message you'),
-                onTap: () => _accept(r),
+                onTap: busy ? null : () => _accept(r),
                 trailing: Wrap(
                   spacing: 4,
                   children: [
                     IconButton(
                       tooltip: 'Reject',
                       icon: const Icon(Icons.close, color: AppColors.error),
-                      onPressed: () => _reject(r),
+                      onPressed: busy ? null : () => _reject(r),
                     ),
                     IconButton(
                       tooltip: 'Accept',
                       icon: const Icon(Icons.check, color: AppColors.success),
-                      onPressed: () => _accept(r),
+                      onPressed: busy ? null : () => _accept(r),
                     ),
                   ],
                 ),

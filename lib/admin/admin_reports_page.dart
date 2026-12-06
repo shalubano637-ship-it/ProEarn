@@ -533,7 +533,7 @@ class _AdminReportsPageState extends State<AdminReportsPage> {
   @override
   Widget build(BuildContext context) {
     final currentEmail = FirebaseAuth.instance.currentUser?.email?.toLowerCase().trim();
-    if (currentEmail != kAdminEmail.toLowerCase()) {
+    if (!isAppAdminEmail(currentEmail)) {
       return const Scaffold(body: Center(child: Text("Not authorized.")));
     }
 

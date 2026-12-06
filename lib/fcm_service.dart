@@ -151,10 +151,15 @@ class FcmService {
       }
 
       stage = 'saving notification preference';
-      await Supabase.instance.client
-          .from('users')
-          .update({'pushNotificationsEnabled': allowed})
-          .eq('uid', user.uid);
+      await Supabase.instance.client.from('users').update({
+        'pushNotificationsEnabled': allowed,
+        'notifyLikes': true,
+        'notifyComments': true,
+        'notifyGets': true,
+        'notifyFollow': true,
+        'notifyMessages': true,
+        'notifyChestReady': true,
+      }).eq('uid', user.uid);
 
       debugPrint('FCM registration and preference update succeeded.');
       return true;
@@ -227,16 +232,27 @@ class FcmService {
     await FirebaseAuth.instance.signOut();
   }
 
-  static Future<void> disableForCurrentUser() async {
+  static String? lastDisableError;
+
+  static Future<bool> disableForCurrentUser() async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    if (user == null) {
+      lastDisableError = 'No signed-in user.';
+      return false;
+    }
+
+    lastDisableError = null;
     try {
       await Supabase.instance.client
           .from('users')
           .update({'pushNotificationsEnabled': false, 'fcmToken': null})
           .eq('uid', user.uid);
-    } catch (error) {
-      debugPrint('Could not disable push notifications: $error');
+      return true;
+    } catch (error, stackTrace) {
+      lastDisableError = 'Could not disable push notifications: $error';
+      debugPrint(lastDisableError);
+      debugPrintStack(stackTrace: stackTrace);
+      return false;
     }
   }
 

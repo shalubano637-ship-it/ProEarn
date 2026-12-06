@@ -27,6 +27,8 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
   BannerAd? _bannerAd;
   bool _isAdLoaded = false;
   Stream<List<Map<String, dynamic>>>? _notificationsStream;
+  final Set<String> _resolvedFollowRequestIds = <String>{};
+  final Set<String> _resolvingFollowRequestIds = <String>{};
 
   Future<void> _refreshNotifications() async {
     // Notifications arrive through the persistent realtime stream; rebuilding
@@ -106,6 +108,61 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
   }
 
   String _formatTime(DateTime date) => formatClockTime(date);
+
+  Future<void> _respondToFollowRequest({
+    required String requestId,
+    required bool accept,
+  }) async {
+    if (requestId.isEmpty ||
+        _resolvingFollowRequestIds.contains(requestId) ||
+        _resolvedFollowRequestIds.contains(requestId)) {
+      return;
+    }
+
+    setState(() => _resolvingFollowRequestIds.add(requestId));
+    try {
+      await Supabase.instance.client.rpc(
+        'respond_follow_request',
+        params: {
+          'p_request_id': requestId,
+          'p_accept': accept,
+        },
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _resolvedFollowRequestIds.add(requestId);
+        _resolvingFollowRequestIds.remove(requestId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(accept ? 'Follow request accepted.' : 'Follow request declined.'),
+        ),
+      );
+    } catch (error) {
+      final message = error.toString();
+      final alreadyHandled = message.contains('Follow request is no longer available') ||
+          message.contains('not found');
+
+      if (!mounted) return;
+      if (alreadyHandled) {
+        // Old notifications can point to requests handled by another device
+        // or by an earlier app version. Remove stale actions from this screen.
+        setState(() => _resolvedFollowRequestIds.add(requestId));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This follow request has already been handled.')),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not ${accept ? 'accept' : 'decline'} request: $message')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _resolvingFollowRequestIds.remove(requestId));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -261,47 +318,35 @@ class _NotificationPageState extends State<NotificationPage> with WidgetsBinding
                               timeText,
                               style: TextStyle(fontSize: 11, color: theme.colorScheme.onSurfaceVariant.withOpacity(0.6)),
                             ),
-                            trailing: type == 'follow_request' && requestId.isNotEmpty
+                            trailing: type == 'follow_request' &&
+                                    requestId.isNotEmpty &&
+                                    data['isRead'] != true &&
+                                    !_resolvedFollowRequestIds.contains(requestId)
                                 ? Wrap(
                                     spacing: 2,
                                     children: [
                                       TextButton(
-                                        onPressed: () async {
-                                          try {
-                                            await Supabase.instance.client.rpc('respond_follow_request', params: {
-                                              'p_request_id': requestId,
-                                              'p_accept': true,
-                                            });
-                                            await Supabase.instance.client.from(kNotificationsCollection)
-                                                .update({'isRead': true}).eq('id', data['id']);
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                const SnackBar(content: Text('Follow request accepted.')),
-                                              );
-                                            }
-                                          } catch (e) {
-                                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Could not accept this request.')),
-                                            );
-                                          }
-                                        },
-                                        child: const Text('Accept'),
+                                        onPressed: _resolvingFollowRequestIds.contains(requestId)
+                                            ? null
+                                            : () => _respondToFollowRequest(
+                                                  requestId: requestId,
+                                                  accept: true,
+                                                ),
+                                        child: _resolvingFollowRequestIds.contains(requestId)
+                                            ? const SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child: CircularProgressIndicator(strokeWidth: 2),
+                                              )
+                                            : const Text('Accept'),
                                       ),
                                       TextButton(
-                                        onPressed: () async {
-                                          try {
-                                            await Supabase.instance.client.rpc('respond_follow_request', params: {
-                                              'p_request_id': requestId,
-                                              'p_accept': false,
-                                            });
-                                            await Supabase.instance.client.from(kNotificationsCollection)
-                                                .update({'isRead': true}).eq('id', data['id']);
-                                          } catch (e) {
-                                            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('Could not cancel this request.')),
-                                            );
-                                          }
-                                        },
+                                        onPressed: _resolvingFollowRequestIds.contains(requestId)
+                                            ? null
+                                            : () => _respondToFollowRequest(
+                                                  requestId: requestId,
+                                                  accept: false,
+                                                ),
                                         child: const Text('Cancel'),
                                       ),
                                     ],

@@ -713,6 +713,189 @@ class _RoomChatPageState extends State<RoomChatPage> {
   }
 }
 
+class _EditRoomDialog extends StatefulWidget {
+  final String roomId;
+  final String initialName;
+  final bool hasPassword;
+  final String profileUrl;
+  final Future<XFile?> Function() pickImage;
+  final String Function(String) imageContentType;
+
+  const _EditRoomDialog({
+    required this.roomId,
+    required this.initialName,
+    required this.hasPassword,
+    required this.profileUrl,
+    required this.pickImage,
+    required this.imageContentType,
+  });
+
+  @override
+  State<_EditRoomDialog> createState() => _EditRoomDialogState();
+}
+
+class _EditRoomDialogState extends State<_EditRoomDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _passwordController;
+  String? _newProfileUrl;
+  bool _changePassword = false;
+  bool _busy = false;
+  bool _uploading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialName);
+    _passwordController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _uploadRoomImage() async {
+    if (_uploading || _busy) return;
+    setState(() => _uploading = true);
+    try {
+      final picked = await widget.pickImage();
+      if (picked != null) {
+        final bytes = await picked.readAsBytes();
+        final url = await CloudflareMediaService.uploadImageBytes(
+          bytes,
+          folder: 'rooms',
+          contentType: widget.imageContentType(picked.name),
+        );
+        if (mounted) setState(() => _newProfileUrl = url);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Couldn’t update the Room picture. Please try again.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy || _uploading) return;
+    setState(() => _busy = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'update_room',
+        params: {
+          'p_room_id': widget.roomId,
+          'p_name': _nameController.text.trim(),
+          'p_password': _passwordController.text,
+          'p_change_password': _changePassword,
+          'p_profile_url': _newProfileUrl,
+        },
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update Room.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayedProfileUrl = _newProfileUrl ?? widget.profileUrl;
+    return AlertDialog(
+      title: const Text('Edit Room'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _nameController,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: 'Room name'),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Password'),
+            subtitle: Text(
+              _changePassword
+                  ? 'Set or change password'
+                  : (widget.hasPassword ? 'Password is enabled' : 'No password'),
+            ),
+            value: _changePassword,
+            onChanged: _busy || _uploading
+                ? null
+                : (value) => setState(() => _changePassword = value),
+          ),
+          if (_changePassword)
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'New password (empty = public)',
+              ),
+            ),
+          const SizedBox(height: 8),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(
+              radius: 24,
+              backgroundColor: AppColors.border,
+              backgroundImage: displayedProfileUrl.isNotEmpty
+                  ? NetworkImage(displayedProfileUrl)
+                  : null,
+              child: displayedProfileUrl.isEmpty
+                  ? const Icon(Icons.forum_outlined)
+                  : null,
+            ),
+            title: const Text('Room profile picture'),
+            subtitle: const Text('Owner can set a separate Room photo'),
+            trailing: IconButton(
+              tooltip: 'Change Room picture',
+              icon: _uploading
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.photo_camera_outlined),
+              onPressed: _uploading || _busy ? null : _uploadRoomImage,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _busy || _uploading
+              ? null
+              : () => Navigator.of(context).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: _busy || _uploading ? null : _save,
+          child: _busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
 class RoomInfoPage extends StatefulWidget {
   final String roomId;
   final int roomNumber;
@@ -809,116 +992,34 @@ class _RoomInfoPageState extends State<RoomInfoPage> {
   }
 
   Future<void> _editRoom() async {
-    String? newProfileUrl;
-    final nameController = TextEditingController(text: _name);
-    final passwordController = TextEditingController();
-    bool changePassword = false;
-    bool busy = false;
-    bool uploading = false;
-
     final changed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Edit Room'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(controller: nameController, maxLength: 40, decoration: const InputDecoration(labelText: 'Room name')),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Password'),
-                subtitle: Text(changePassword ? 'Set or change password' : (_hasPassword ? 'Password is enabled' : 'No password')),
-                value: changePassword,
-                onChanged: (v) => setDialogState(() => changePassword = v),
-              ),
-              if (changePassword)
-                TextField(
-                  controller: passwordController,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'New password (empty = public)'),
-                ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: CircleAvatar(
-                  radius: 24,
-                  backgroundColor: AppColors.border,
-                  backgroundImage: (newProfileUrl ?? widget.profileUrl).isNotEmpty ? NetworkImage(newProfileUrl ?? widget.profileUrl) : null,
-                  child: (newProfileUrl ?? widget.profileUrl).isEmpty ? const Icon(Icons.forum_outlined) : null,
-                ),
-                title: const Text('Room profile picture'),
-                subtitle: const Text('Owner can set a separate Room photo'),
-                trailing: IconButton(
-                  icon: uploading ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.photo_camera_outlined),
-                  onPressed: uploading ? null : () async {
-                    // Image selection/upload is handled from the existing media pipeline.
-                    setDialogState(() => uploading = true);
-                    try {
-                      final picker = await _pickRoomImage();
-                      if (picker != null) {
-                        final bytes = await picker.readAsBytes();
-                        final url = await CloudflareMediaService.uploadImageBytes(
-                          bytes,
-                          folder: 'rooms',
-                          contentType: _imageContentType(picker.name),
-                        );
-                        setDialogState(() => newProfileUrl = url);
-                      }
-                    } catch (e) {
-                      if (dialogContext.mounted) ScaffoldMessenger.of(dialogContext).showSnackBar(const SnackBar(content: Text('Couldn’t update the Room picture. Please try again.'), backgroundColor: AppColors.error));
-                    } finally {
-                      if (dialogContext.mounted) setDialogState(() => uploading = false);
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: busy ? null : () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: busy ? null : () async {
-                setDialogState(() => busy = true);
-                try {
-                  await Supabase.instance.client.rpc('update_room', params: {
-                    'p_room_id': widget.roomId,
-                    'p_name': nameController.text.trim(),
-                    'p_password': passwordController.text,
-                    'p_change_password': changePassword,
-                    'p_profile_url': newProfileUrl,
-                  });
-                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-                } catch (_) {
-                  setDialogState(() => busy = false);
-                  if (dialogContext.mounted) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(content: Text('Could not update Room.'), backgroundColor: AppColors.error),
-                    );
-                  }
-                }
-              },
-              child: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Save'),
-            ),
-          ],
-        ),
+      builder: (_) => _EditRoomDialog(
+        roomId: widget.roomId,
+        initialName: _name,
+        hasPassword: _hasPassword,
+        profileUrl: widget.profileUrl,
+        pickImage: _pickRoomImage,
+        imageContentType: _imageContentType,
       ),
     );
 
-    nameController.dispose();
-    passwordController.dispose();
-
     if (changed == true && mounted) {
-      final result = await Supabase.instance.client.rpc('list_rooms', params: {'p_kind': 'my'});
-      final rows = (result as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final result = await Supabase.instance.client.rpc(
+        'list_rooms',
+        params: {'p_kind': 'my'},
+      );
+      final rows = (result as List)
+          .map((e) => Map<String, dynamic>.from(e as Map))
+          .toList();
       final mine = rows.where((r) => r['room_id'] == widget.roomId).toList();
-      if (mine.isNotEmpty) {
+      if (mine.isNotEmpty && mounted) {
         setState(() {
           _name = mine.first['room_name'].toString();
           _hasPassword = mine.first['has_password'] == true;
         });
       }
-      Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, true);
     }
   }
 

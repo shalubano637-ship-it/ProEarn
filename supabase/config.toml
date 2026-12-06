@@ -38,3 +38,8 @@ verify_jwt = false
 
 [functions.voice-message]
 verify_jwt = false
+
+
+# Crashlytics admin endpoint verifies Firebase ID tokens and checks public.admins itself.
+[functions.admin-crashlytics]
+verify_jwt = false

@@ -489,14 +489,48 @@ class _ProfilePageState extends State<ProfilePage> {
                                           if (isPending) {
                                             await Supabase.instance.client.rpc('cancel_follow_request', params: {'p_target_uid': targetUid});
                                             final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)..['followRequestStatus'] = 'none';
-                                            if (mounted) setState(() => _profileFuture = Future.value(updatedProfile));
+                                            if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
                                             return;
                                           }
                                           if (!isFollowing && isPrivateAccount) {
-                                            await Supabase.instance.client.rpc('request_private_follow', params: {'p_target_uid': targetUid});
-                                            final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)..['followRequestStatus'] = 'pending';
-                                            if (mounted) setState(() => _profileFuture = Future.value(updatedProfile));
-                                            sendNotification(targetOwnerId: targetUid, type: 'follow_request', message: 'sent you a follow request.').catchError((e) => debugPrint('Follow request push failed: $e'));
+                                            final requestStatus = await Supabase.instance.client.rpc(
+                                              'request_private_follow',
+                                              params: {'p_target_uid': targetUid},
+                                            );
+                                            final status = requestStatus?.toString() ?? 'pending';
+                                            if (status == 'following') {
+                                              final updatedFollowers = List<String>.from(userFollowersList);
+                                              if (!updatedFollowers.contains(currentUser.uid)) {
+                                                updatedFollowers.add(currentUser.uid);
+                                              }
+                                              final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)
+                                                ..['followers'] = updatedFollowers
+                                                ..['followRequestStatus'] = 'following';
+                                              if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
+                                            } else {
+                                              final updatedProfile = Map<String, dynamic>.from(userSnapshot.data!)
+                                                ..['followRequestStatus'] = 'pending';
+                                              if (mounted) {
+                                              setState(() {
+                                                _profileFuture = Future.value(updatedProfile);
+                                              });
+                                            }
+                                              if (context.mounted && status == 'pending') {
+                                                ScaffoldMessenger.of(context).showSnackBar(
+                                                  const SnackBar(content: Text('Follow request sent.')),
+                                                );
+                                              }
+                                            }
+                                            // request_private_follow creates the notification atomically.
+                                            // Do not insert a second follow_request notification here.
                                             return;
                                           }
                                           await Supabase.instance.client.rpc('toggle_follow', params: {
@@ -531,14 +565,28 @@ class _ProfilePageState extends State<ProfilePage> {
                                             });
                                           }
                                         } catch (e) {
-                                          debugPrint("toggle_follow failed: $e");
+                                          debugPrint("Follow action failed: $e");
                                           if (context.mounted) {
+                                            final errorText = e.toString();
+                                            final userMessage = errorText.contains('Too many follow')
+                                                ? 'You are following too quickly. Please wait a minute and try again.'
+                                                : errorText.contains('Private account requires a follow request')
+                                                    ? 'This is a private account. Send a follow request instead.'
+                                                    : errorText.contains('Not authorized')
+                                                        ? 'Your session expired. Please sign in again.'
+                                                        : errorText.contains('Follow is not allowed') ||
+                                                                errorText.contains('Blocked users')
+                                                            ? 'You cannot follow this user because of a block.'
+                                                            : "Couldn't update follow status: $errorText";
                                             ScaffoldMessenger.of(context).showSnackBar(
                                               SnackBar(
-                                                content: Text("Couldn't update follow status. ${e.toString().contains('Too many follow') ? 'Please wait a minute and try again.' : 'Check your connection and try again.'}"),
+                                                content: Text(userMessage),
                                                 backgroundColor: AppColors.error,
                                               ),
                                             );
+                                            // Reload authoritative state after a failed follow action;
+                                            // the UI must not remain on an optimistic stale state.
+                                            unawaited(_refreshProfile());
                                           }
                                         } finally {
                                           if (mounted) {

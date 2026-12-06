@@ -33,61 +33,69 @@ import 'utils/friendly_error.dart';
 final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
-   Future<void> main() async {
+bool _isRealtimeSubscriptionError(Object error) {
+  final message = error.toString().toLowerCase();
+  return message.contains('realtimesubscribeexception') ||
+      (message.contains('realtime') && message.contains('timedout'));
+}
 
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await SentryFlutter.init((options) {
-    options.dsn = const String.fromEnvironment('SENTRY_DSN');
-    options.tracesSampleRate = 0.2;
-    options.debug = kDebugMode;
-  });
-
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: Colors.red.shade50,
-        body: SafeArea(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 60),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'App UI Error',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.red),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.red.shade200),
-                    ),
-                    child: SingleChildScrollView(
-                      child: Text(
-                        diagnosticErrorMessage(details.exception),
-                        style: const TextStyle(fontSize: 12, color: Colors.black87),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  };
+Future<void> main() async {
 
   runZonedGuarded(
     () async {
+      // Binding initialization and runApp must share this exact zone.
+      WidgetsFlutterBinding.ensureInitialized();
+
+      await SentryFlutter.init((options) {
+        options.dsn = const String.fromEnvironment('SENTRY_DSN');
+        options.tracesSampleRate = 0.2;
+        options.debug = kDebugMode;
+      });
+
+      ErrorWidget.builder = (FlutterErrorDetails details) {
+      return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Scaffold(
+      backgroundColor: Colors.red.shade50,
+      body: SafeArea(
+      child: Center(
+      child: Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+      const Icon(Icons.warning_amber_rounded, color: Colors.red, size: 60),
+      const SizedBox(height: 16),
+      const Text(
+      'App UI Error',
+      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.red),
+      ),
+      const SizedBox(height: 12),
+      Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: Colors.red.shade200),
+      ),
+      child: SingleChildScrollView(
+      child: Text(
+      diagnosticErrorMessage(details.exception),
+      style: const TextStyle(fontSize: 12, color: Colors.black87),
+      textAlign: TextAlign.center,
+      ),
+      ),
+      ),
+      ],
+      ),
+      ),
+      ),
+      ),
+      ),
+      );
+      };
+      
+      
 
       await SystemChrome.setPreferredOrientations([
         DeviceOrientation.portraitUp,
@@ -108,11 +116,25 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
         if (defaultTargetPlatform == TargetPlatform.android) {
           await Firebase.initializeApp();
           FlutterError.onError = (details) {
-            FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+            final isRenderFlexOverflow =
+                details.exceptionAsString().contains('A RenderFlex overflowed');
+            if (isRenderFlexOverflow) {
+              // A layout overflow is a UI defect, not an application-process
+              // crash. Preserve the full diagnostics as a non-fatal event.
+              FirebaseCrashlytics.instance.log(details.toString());
+              FirebaseCrashlytics.instance.recordFlutterError(details);
+            } else {
+              FirebaseCrashlytics.instance.recordFlutterFatalError(details);
+            }
             Sentry.captureException(details.exception, stackTrace: details.stack);
           };
           PlatformDispatcher.instance.onError = (error, stackTrace) {
-            FirebaseCrashlytics.instance.recordError(error, stackTrace, fatal: true);
+            final transientRealtimeError = _isRealtimeSubscriptionError(error);
+            FirebaseCrashlytics.instance.recordError(
+              error,
+              stackTrace,
+              fatal: !transientRealtimeError,
+            );
             Sentry.captureException(error, stackTrace: stackTrace);
             return true;
           };
@@ -150,11 +172,22 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
       unawaited(_initializeDeferredServices());
     },
     (error, stackTrace) {
-      debugPrint('CRITICAL ASYNC ERROR: ${diagnosticErrorMessage(error)}');
+      final transientRealtimeError = _isRealtimeSubscriptionError(error);
+      debugPrint(
+        transientRealtimeError
+            ? 'Non-fatal Supabase Realtime error: ${diagnosticErrorMessage(error)}'
+            : 'CRITICAL ASYNC ERROR: ${diagnosticErrorMessage(error)}',
+      );
       debugPrint('STACKTRACE: $stackTrace');
       Sentry.captureException(error, stackTrace: stackTrace);
       if (Firebase.apps.isNotEmpty) {
-        unawaited(FirebaseCrashlytics.instance.recordError(error, stackTrace, fatal: true));
+        unawaited(
+          FirebaseCrashlytics.instance.recordError(
+            error,
+            stackTrace,
+            fatal: !transientRealtimeError,
+          ),
+        );
       }
     },
   );

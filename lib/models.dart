@@ -11,7 +11,15 @@ const String kCooldownsCollection = 'cooldowns';
 
 const String kReportsCollection = 'reports';
 
-const String kAdminEmail = 'shalubano637@gmail.com';
+const Set<String> kAdminEmails = {
+  'shalubano637@gmail.com',
+  'sadiya7037@gmail.com',
+};
+
+bool isAppAdminEmail(String? email) {
+  if (email == null || email.trim().isEmpty) return false;
+  return kAdminEmails.contains(email.trim().toLowerCase());
+}
 
 const String kPostOwnerUidField = 'userName';
 
