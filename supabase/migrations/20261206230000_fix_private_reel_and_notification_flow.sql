@@ -1,12 +1,11 @@
--- Keep post visibility in sync with private-account settings.
--- Posts created while an account is private stay private if the account is made public later.
-
+-- Persist comment identity in notifications so taps can open the exact comment.
 ALTER TABLE public.notifications
   ADD COLUMN IF NOT EXISTS "commentId" uuid;
 
 CREATE INDEX IF NOT EXISTS notifications_target_unread_timestamp_idx
   ON public.notifications ("targetOwnerId", "isRead", "timestamp" DESC);
 
+-- Posts created while an account is private stay out of Reels permanently.
 CREATE OR REPLACE FUNCTION public.enforce_private_account_post_visibility()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -15,8 +14,7 @@ SET search_path = public
 AS $function$
 BEGIN
   IF EXISTS (
-    SELECT 1
-    FROM public.users u
+    SELECT 1 FROM public.users u
     WHERE u.uid::text = NEW."userName"
       AND coalesce(u."isPrivateAccount", false) = true
   ) THEN
@@ -39,21 +37,15 @@ SECURITY DEFINER
 SET search_path = public
 AS $function$
 BEGIN
-  -- When an account becomes private, lock every existing post out of Reels.
-  -- Do not set these flags back to false when the account becomes public:
-  -- content created while private remains private by product design.
   IF NEW."isPrivateAccount" IS TRUE
      AND OLD."isPrivateAccount" IS DISTINCT FROM NEW."isPrivateAccount" THEN
     PERFORM set_config('app.bypass_column_protection', 'on', true);
-
     UPDATE public.posts
        SET "isPrivatePost" = true
      WHERE "userName" = NEW.uid::text
        AND "isPrivatePost" IS DISTINCT FROM true;
-
     PERFORM set_config('app.bypass_column_protection', 'off', true);
   END IF;
-
   RETURN NEW;
 END;
 $function$;
@@ -65,14 +57,16 @@ FOR EACH ROW
 WHEN (OLD."isPrivateAccount" IS DISTINCT FROM NEW."isPrivateAccount")
 EXECUTE FUNCTION public.sync_private_account_posts();
 
--- Backfill old posts owned by accounts that are already private.
-PERFORM set_config('app.bypass_column_protection', 'on', true);
-
-UPDATE public.posts p
-   SET "isPrivatePost" = true
-  FROM public.users u
- WHERE u.uid::text = p."userName"
-   AND coalesce(u."isPrivateAccount", false) = true
-   AND p."isPrivatePost" IS DISTINCT FROM true;
-
-PERFORM set_config('app.bypass_column_protection', 'off', true);
+-- Backfill pre-existing posts of accounts that are private now.
+DO $backfill$
+BEGIN
+  PERFORM set_config('app.bypass_column_protection', 'on', true);
+  UPDATE public.posts p
+     SET "isPrivatePost" = true
+    FROM public.users u
+   WHERE u.uid::text = p."userName"
+     AND coalesce(u."isPrivateAccount", false) = true
+     AND p."isPrivatePost" IS DISTINCT FROM true;
+  PERFORM set_config('app.bypass_column_protection', 'off', true);
+END;
+$backfill$;
