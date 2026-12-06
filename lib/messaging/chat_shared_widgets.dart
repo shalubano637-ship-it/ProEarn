@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/theme.dart';
 import 'voice_message_widgets.dart';
+import 'voice_message_widgets.dart';
 
 /// Shared message composer used by Direct Message Chat and Room Chat.
 class SharedChatComposer extends StatelessWidget {
@@ -11,7 +12,7 @@ class SharedChatComposer extends StatelessWidget {
   final VoidCallback onCamera;
   final VoidCallback onGallery;
   final VoidCallback onSend;
-  final VoiceMessageSendCallback onVoiceSend;
+  final Future<void> Function(String path, int durationMs, int listenLimit) onVoiceSend;
 
   const SharedChatComposer({
     super.key,
