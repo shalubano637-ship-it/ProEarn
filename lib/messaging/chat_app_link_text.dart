@@ -49,7 +49,7 @@ class _ChatAppLinkTextState extends State<ChatAppLinkText> {
         TextSpan(
           text: link,
           style: widget.style.copyWith(
-            decoration: TextDecoration.underline,
+            decoration: TextDecoration.none,
             fontWeight: FontWeight.w600,
           ),
           recognizer: recognizer,
