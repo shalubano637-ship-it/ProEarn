@@ -195,19 +195,20 @@ class _ReelsPageState extends State<ReelsPage> {
               );
             }
 
-            final filteredDocs = snapshot.data!.where((data) {
-              final String postOwnerUid = data[kPostOwnerUidField] ?? ''; 
-              final String postId = data['id'].toString();
-              
-              final bool isBlocked = liveBlockedUsers.contains(postOwnerUid);
-              final bool isHidden = liveHiddenPosts.contains(postId);
-
-              // Supabase RLS is the source of truth for account privacy:
-              // it returns public posts, the owner's own posts, and private posts
-              // only for approved followers. Do not re-filter private posts here,
-              // because the local following cache can lag behind an accepted request.
-              return !isBlocked && !isHidden;
-            }).toList();
+            // De-duplicate by post ID before building the reel sequence. Realtime
+            // snapshots can briefly replay a row while a list update is in flight.
+            final uniquePostsById = <String, Map<String, dynamic>>{};
+            for (final data in snapshot.data!) {
+              final String postOwnerUid = data[kPostOwnerUidField] ?? '';
+              final String postId = data['id']?.toString() ?? '';
+              if (postId.isEmpty ||
+                  liveBlockedUsers.contains(postOwnerUid) ||
+                  liveHiddenPosts.contains(postId)) {
+                continue;
+              }
+              uniquePostsById.putIfAbsent(postId, () => data);
+            }
+            final filteredDocs = uniquePostsById.values.toList(growable: false);
             String currentDocIds = filteredDocs.map((e) => e['id'].toString()).join(",");
 
             if (_shuffledDocs == null || _lastStreamDocIds != currentDocIds) {
@@ -246,11 +247,16 @@ class _ReelsPageState extends State<ReelsPage> {
               child: PageView.builder(
                 controller: _pageController,
                 scrollDirection: Axis.vertical,
-                itemCount: _shuffledDocs!.length + (_shuffledDocs!.length ~/ 5), 
-                physics: const AlwaysScrollableScrollPhysics(), 
+                // Count exactly the ads that will be inserted after each interval.
+                // The old fixed length~/5 count plus random ad positions created
+                // extra trailing page slots which reused the last post.
+                final int adInterval = _nextAdTarget + 1;
+                itemCount: _shuffledDocs!.length +
+                    ((_shuffledDocs!.length - 1) ~/ adInterval),
+                physics: const AlwaysScrollableScrollPhysics(),
                 itemBuilder: (context, index) {
-                  
-                  bool isAdIndex = (index > 0 && index % (_nextAdTarget + 1) == 0);
+                  final bool isAdIndex = index >= adInterval &&
+                      (index + 1) % (adInterval + 1) == 0;
 
                   if (isAdIndex) {
   return AdMobReelItem(
@@ -264,10 +270,10 @@ class _ReelsPageState extends State<ReelsPage> {
     },
   );
 }
-                  int realIndex = index - (index ~/ (_nextAdTarget + 1));
-                  
-                  if (realIndex >= _shuffledDocs!.length) {
-                    realIndex = _shuffledDocs!.length - 1;
+                  // Remove the number of ad pages preceding this page.
+                  final int realIndex = index - ((index + 1) ~/ (adInterval + 1));
+                  if (realIndex < 0 || realIndex >= _shuffledDocs!.length) {
+                    return const SizedBox.shrink();
                   }
 
                   final postData = _shuffledDocs![realIndex];
