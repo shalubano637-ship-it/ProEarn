@@ -157,7 +157,7 @@ Deno.serve(async (req) => {
         // A top-level comment notification belongs to the post owner.
         const parentCommentId = String(comment.parentCommentId ?? "").trim();
         let recipientUid = String(post.userName);
-        if (parentCommentId.isNotEmpty) {
+        if (parentCommentId.length > 0) {
           const { data: parentComment } = await admin.from("comments")
             .select("userId").eq("id", parentCommentId).maybeSingle();
           if (!parentComment) return json({ error: "Reply target not found" }, 403);
