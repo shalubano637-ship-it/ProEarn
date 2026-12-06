@@ -939,7 +939,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                   key: _messageKeys[groupKeyId],
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    if (showDateSeparator) _DateSeparator(date: createdAt),
+                                    if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
                                     Align(
                                       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
                                       child: GestureDetector(
@@ -971,7 +971,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                 key: _messageKeys[msgId],
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  if (showDateSeparator) _DateSeparator(date: createdAt),
+                                  if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
                                   GestureDetector(
                                     onLongPress: removedForEveryone ? null : () => _showMessageOptions(msg, isMe, isGift: isGift),
                                     child: Align(
@@ -1066,7 +1066,13 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                         },
                       ),
           ),
-          if (_replyingTo != null) _ReplyComposerBar(message: _replyingTo!, onCancel: _cancelReply),
+          if (_replyingTo != null) SharedChatReplyBar(
+              text: (_replyingTo!['text'] ?? '').toString(),
+              hasImage: _replyingTo!['imageUrl'] != null,
+              hasVoice: _replyingTo!['voicePath'] != null,
+              removed: _replyingTo!['deletedForEveryone'] == true,
+              onCancel: _cancelReply,
+            ),
           if (!(_iBlockedThem || _theyBlockedMe))
             SharedChatComposer(
               controller: _messageController,
@@ -1138,25 +1144,6 @@ String _formatTime(DateTime dt) {
   return "$hour12:$minute $period";
 }
 
-class _DateSeparator extends StatelessWidget {
-  final DateTime date;
-  const _DateSeparator({required this.date});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: AppRadius.pillRadius),
-          child: Text(_formatDayMonth(date), style: const TextStyle(color: AppColors.textTertiary, fontSize: 12, fontWeight: FontWeight.w600)),
-        ),
-      ),
-    );
-  }
-}
-
 class _ReplyPreviewChip extends StatelessWidget {
   final Map<String, dynamic> message;
   final bool isMe;
@@ -1184,47 +1171,6 @@ class _ReplyPreviewChip extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12, color: (isMe ? AppColors.textOnAccent : AppColors.textPrimary).withOpacity(0.85)),
-      ),
-    );
-  }
-}
-
-class _ReplyComposerBar extends StatelessWidget {
-  final Map<String, dynamic> message;
-  final VoidCallback onCancel;
-  const _ReplyComposerBar({required this.message, required this.onCancel});
-
-  @override
-  Widget build(BuildContext context) {
-    final removed = message['deletedForEveryone'] == true;
-    final hasImage = message['imageUrl'] != null && !removed;
-    final hasVoice = message['voicePath'] != null && !removed;
-    final text = removed ? "Message removed" : ((message['text'] ?? '') as String);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.reply, size: 18, color: AppColors.accent),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text.isEmpty ? (hasImage ? "📷 Photo" : (hasVoice ? "🎙️ Voice message" : "Message")) : text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.close, size: 18),
-            tooltip: "Cancel reply",
-            onPressed: onCancel,
-          ),
-        ],
       ),
     );
   }
