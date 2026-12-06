@@ -20,8 +20,8 @@ import 'chat_multi_image_preview_page.dart';
 import 'messages_list_page.dart';
 import 'voice_message_widgets.dart';
 import 'chat_app_link_text.dart';
-import '../profile/profile_page.dart';
-import '../feed/single_reel_screen.dart';
+import 'chat_link_navigation.dart';
+import 'chat_shared_widgets.dart';
 
 class ChatPage extends StatefulWidget {
   final String otherUid;
@@ -751,64 +751,21 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
   void _showMessageOptions(Map<String, dynamic> msg, bool isMe, {bool isGift = false}) {
     final createdAt = DateTime.tryParse(msg['createdAt']?.toString() ?? '');
     final hasText = ((msg['text'] ?? '') as String).isNotEmpty;
-
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (createdAt != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14, bottom: 6),
-                  child: Text(
-                    "Sent ${_formatDayMonth(createdAt)} at ${_formatTime(createdAt)}",
-                    style: const TextStyle(color: AppColors.textTertiary, fontSize: 12),
-                  ),
-                ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.reply),
-                title: const Text("Reply"),
-                onTap: () { Navigator.pop(sheetContext); _startReply(msg); },
-              ),
-              if (!isGift) ...[
-                if (hasText)
-                  ListTile(
-                    leading: const Icon(Icons.copy),
-                    title: const Text("Copy"),
-                    onTap: () { Navigator.pop(sheetContext); _copyText(msg); },
-                  ),
-                ListTile(
-                  leading: const Icon(Icons.forward),
-                  title: const Text("Forward"),
-                  onTap: () { Navigator.pop(sheetContext); _forwardMessage(msg); },
-                ),
-                ListTile(
-                  leading: Icon(Icons.delete_outline, color: isMe ? AppColors.error : AppColors.textPrimary),
-                  title: Text(
-                    isMe ? "Remove for everyone" : "Remove for me",
-                    style: TextStyle(color: isMe ? AppColors.error : null),
-                  ),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    isMe ? _removeForEveryone(msg) : _removeForMe(msg);
-                  },
-                ),
-                if (!isMe)
-                  ListTile(
-                    leading: const Icon(Icons.flag_outlined, color: AppColors.error),
-                    title: const Text("Report", style: TextStyle(color: AppColors.error)),
-                    onTap: () { Navigator.pop(sheetContext); _openReportMessageSheet(msg); },
-                  ),
-              ],
-              const SizedBox(height: 8),
-            ],
-          ),
-        );
-      },
+    SharedChatActionSheet.show(
+      context,
+      header: createdAt == null
+          ? null
+          : "Sent ${_formatDayMonth(createdAt)} at ${_formatTime(createdAt)}",
+      onReply: () => _startReply(msg),
+      canCopy: !isGift && hasText,
+      onCopy: () => _copyText(msg),
+      canForward: !isGift,
+      onForward: () => _forwardMessage(msg),
+      deleteLabel: isGift ? null : (isMe ? "Remove for everyone" : "Remove for me"),
+      onDelete: isGift
+          ? null
+          : () => isMe ? _removeForEveryone(msg) : _removeForMe(msg),
+      onReport: !isGift && !isMe ? () => _openReportMessageSheet(msg) : null,
     );
   }
 
@@ -827,80 +784,6 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
         ),
       ),
     );
-  }
-
-  Future<void> _openSharedAppLink(String rawLink) async {
-    final uri = Uri.tryParse(rawLink.trim());
-    if (uri == null || uri.scheme.toLowerCase() != 'app') return;
-
-    final linkType = uri.host.toLowerCase();
-    final identifier = uri.pathSegments.isEmpty
-        ? ''
-        : Uri.decodeComponent(uri.pathSegments.first);
-    if (identifier.isEmpty) return;
-
-    if (linkType == 'profile') {
-      final currentUid = FirebaseAuth.instance.currentUser?.uid;
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ProfilePage(
-            isOwnProfile: identifier == currentUid,
-            otherUser: identifier == currentUid ? null : identifier,
-          ),
-        ),
-      );
-      return;
-    }
-
-    if (linkType != 'post') return;
-
-    try {
-      final client = Supabase.instance.client;
-      final canonicalLink = 'app://post/$identifier';
-      final linkMatches = await client
-          .from(kPostsCollection)
-          .select()
-          .eq('link', canonicalLink)
-          .limit(1);
-      Map<String, dynamic>? post = linkMatches.isEmpty
-          ? null
-          : Map<String, dynamic>.from(linkMatches.first as Map);
-
-      // Older links may point directly to a post ID rather than its saved link.
-      if (post == null) {
-        post = await client
-            .from(kPostsCollection)
-            .select()
-            .eq('id', identifier)
-            .maybeSingle();
-      }
-
-      if (!mounted) return;
-      if (post == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('This post is unavailable or has been removed.')),
-        );
-        return;
-      }
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => SingleReelScreen(
-            initialIndex: 0,
-            allDocs: [post!],
-          ),
-        ),
-      );
-    } catch (error) {
-      debugPrint('Failed to open ProSN post link: $error');
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open this post. Please try again.')),
-      );
-    }
   }
 
   void _viewImageGroupFullscreen(List<Map<String, dynamic>> group, int startIndex) {
@@ -1172,7 +1055,7 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                                                       child: ChatAppLinkText(
                                                         text: msg['text'] ?? '',
                                                         style: TextStyle(color: isMe ? AppColors.textOnAccent : AppColors.textPrimary),
-                                                        onOpenLink: _openSharedAppLink,
+                                                        onOpenLink: (link) => openProSNChatLink(context, link),
                                                       ),
                                                     ),
                                                 ],
@@ -1189,51 +1072,14 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
           ),
           if (_replyingTo != null) _ReplyComposerBar(message: _replyingTo!, onCancel: _cancelReply),
           if (!(_iBlockedThem || _theyBlockedMe))
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      tooltip: "Camera",
-                      onPressed: () => _pickAndSendImage(ImageSource.camera),
-                    ),
-                    Expanded(
-                      child: TextField(
-                        controller: _messageController,
-                        textCapitalization: TextCapitalization.sentences,
-                        keyboardType: TextInputType.multiline,
-                        textInputAction: TextInputAction.newline,
-                        maxLines: 4,
-                        minLines: 1,
-                        decoration: InputDecoration(
-                          hintText: "Message...",
-                          filled: true,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
-                          suffixIcon: Padding(
-                            padding: const EdgeInsets.only(right: 4),
-                            child: VoiceRecorderButton(onSend: _sendVoiceMessage),
-                          ),
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.image_outlined),
-                      tooltip: "Gallery",
-                      onPressed: _pickAndSendMultipleImages,
-                    ),
-                    IconButton(
-                      icon: _isSending
-                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Icon(Icons.send),
-                      tooltip: "Send message",
-                      onPressed: _isSending ? null : () => _sendMessage(),
-                    ),
-                  ],
-                ),
-              ),
+            SharedChatComposer(
+              controller: _messageController,
+              hintText: "Message...",
+              isSending: _isSending,
+              onCamera: () => _pickAndSendImage(ImageSource.camera),
+              onGallery: _pickAndSendMultipleImages,
+              onSend: () => _sendMessage(),
+              onVoiceSend: _sendVoiceMessage,
             ),
         ],
       ),
