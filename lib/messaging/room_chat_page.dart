@@ -505,7 +505,18 @@ class _RoomChatPageState extends State<RoomChatPage> {
                     final messageId = m['id']?.toString() ?? '$index';
                     final replyId = m['reply_to_message_id']?.toString();
                     final isHighlighted = _highlightedMessageId == messageId;
-                    return Align(
+                    final createdAt = DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal();
+                    final previousCreatedAt = index > 0
+                        ? DateTime.tryParse(_messages[index - 1]['created_at']?.toString() ?? '')?.toLocal()
+                        : null;
+                    final showDateSeparator = createdAt != null &&
+                        (previousCreatedAt == null ||
+                            !SharedChatDateSeparator.isSameDay(createdAt, previousCreatedAt));
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (showDateSeparator) SharedChatDateSeparator(date: createdAt),
+                        Align(
                       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
                       child: GestureDetector(
                         onLongPress: () => _showMessageOptions(m, mine),
@@ -631,20 +642,18 @@ class _RoomChatPageState extends State<RoomChatPage> {
                           ]),
                         ),
                       ),
+                    ),
+                      ],
                     );
                   },
                 ),
           ),
           if (_replyingTo != null)
-            Container(
-              padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
-              color: AppColors.surface,
-              child: Row(children: [
-                const Icon(Icons.reply, size: 18),
-                const SizedBox(width: 8),
-                Expanded(child: Text(_replyingTo!['text']?.toString().isNotEmpty == true ? _replyingTo!['text'].toString() : ((_replyingTo!['has_voice_attachment'] == true) ? 'Voice message' : 'Photo'), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                IconButton(onPressed: () => setState(() => _replyingTo = null), icon: const Icon(Icons.close)),
-              ]),
+            SharedChatReplyBar(
+              text: (_replyingTo!['text'] ?? '').toString(),
+              hasImage: _replyingTo!['image_url']?.toString().isNotEmpty == true,
+              hasVoice: _replyingTo!['has_voice_attachment'] == true,
+              onCancel: () => setState(() => _replyingTo = null),
             ),
           SharedChatComposer(
             controller: _controller,
