@@ -119,6 +119,7 @@ Deno.serve(async (req) => {
     }
     const message = String(body.message ?? "").slice(0, MAX_MESSAGE_LENGTH);
     const targetPostId = String(body.targetPostId ?? "");
+    const requestedCommentId = String(body.commentId ?? "");
 
     if (!targetOwnerId || !ALLOWED_TYPES.has(type)) return json({ error: "Invalid request" }, 400);
     if ((type === "chest_ready" && targetOwnerId !== senderId) ||
@@ -128,26 +129,45 @@ Deno.serve(async (req) => {
 
     const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
     let eventKey = "";
+    let notificationCommentId = "";
     let chestProgressTable: "chest_progress" | null = null;
 
     if (["like", "comment", "get"].includes(type)) {
       if (!/^[0-9a-f-]{36}$/i.test(targetPostId)) return json({ error: "Invalid post" }, 400);
       const { data: post } = await admin.from("posts")
         .select("id,userName,likedBy").eq("id", targetPostId).maybeSingle();
-      if (!post || post.userName !== targetOwnerId) return json({ error: "Event not verified" }, 403);
+      if (!post) return json({ error: "Event not verified" }, 403);
 
       if (type === "like") {
-        if (!Array.isArray(post.likedBy) || !post.likedBy.map(String).includes(senderId)) {
+        if (post.userName !== targetOwnerId ||
+            !Array.isArray(post.likedBy) ||
+            !post.likedBy.map(String).includes(senderId)) {
           return json({ error: "Event not verified" }, 403);
         }
         eventKey = targetPostId;
       } else if (type === "comment") {
-        const { data: comment } = await admin.from("comments").select("id")
-          .eq("postId", targetPostId).eq("userId", senderId)
-          .order("timestamp", { ascending: false }).limit(1).maybeSingle();
-        if (!comment) return json({ error: "Event not verified" }, 403);
-        eventKey = String(comment.id);
+        let commentQuery = admin.from("comments").select("id,parentCommentId")
+          .eq("postId", targetPostId).eq("userId", senderId);
+        const { data: comment, error: commentError } = requestedCommentId
+          ? await commentQuery.eq("id", requestedCommentId).maybeSingle()
+          : await commentQuery.order("timestamp", { ascending: false }).limit(1).maybeSingle();
+        if (commentError || !comment) return json({ error: "Event not verified" }, 403);
+
+        // A reply notification belongs to the author of the parent comment.
+        // A top-level comment notification belongs to the post owner.
+        const parentCommentId = String(comment.parentCommentId ?? "").trim();
+        let recipientUid = String(post.userName);
+        if (parentCommentId.isNotEmpty) {
+          const { data: parentComment } = await admin.from("comments")
+            .select("userId").eq("id", parentCommentId).maybeSingle();
+          if (!parentComment) return json({ error: "Reply target not found" }, 403);
+          recipientUid = String(parentComment.userId);
+        }
+        if (recipientUid !== targetOwnerId) return json({ error: "Event not verified" }, 403);
+        notificationCommentId = String(comment.id);
+        eventKey = notificationCommentId;
       } else {
+        if (post.userName !== targetOwnerId) return json({ error: "Event not verified" }, 403);
         const { data: cooldown } = await admin.from("cooldowns").select("unlockTime")
           .eq("postId", targetPostId).eq("userId", senderId)
           .order("unlockTime", { ascending: false }).limit(1).maybeSingle();
@@ -253,8 +273,10 @@ Deno.serve(async (req) => {
         senderId,
         senderName: sender?.userName ?? "User",
         senderProfile: sender?.profileUrl ?? "",
+        senderProfileUrl: sender?.profileUrl ?? "",
         message: message || (type === "chest_ready" ? "Your chest is ready to open! 🎁" : ""),
         targetPostId: targetPostId || "",
+        commentId: notificationCommentId || null,
       });
       if (notificationError) {
         console.error("notification row insert failed", notificationError);
@@ -295,7 +317,12 @@ Deno.serve(async (req) => {
     let fcmDelivered = false;
     if (fcmToken) {
       try {
-        const fcmResponse = await sendFcm(fcmToken, pushTitle, pushBody, {type,senderId,targetPostId});
+        const fcmResponse = await sendFcm(fcmToken, pushTitle, pushBody, {
+          type,
+          senderId,
+          targetPostId,
+          ...(notificationCommentId ? { commentId: notificationCommentId } : {}),
+        });
         if (fcmResponse.ok) {
           fcmDelivered = true;
         } else {
