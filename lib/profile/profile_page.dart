@@ -25,6 +25,7 @@ import '../messaging/chat_settings_page.dart';
 import '../bag_page.dart';
 import 'edit_profile_page.dart';
 import 'analytics_page.dart';
+import '../social/contribution_page.dart';
 
 class ProfilePage extends StatefulWidget {
   final bool isOwnProfile;
@@ -246,6 +247,18 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
           ],
           if (!selectionMode) ...[
+            IconButton(
+              icon: const Icon(Icons.volunteer_activism_outlined),
+              tooltip: "Contribution",
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ContributionPage(userUid: targetUid),
+                  ),
+                );
+              },
+            ),
             IconButton(
               icon: const Icon(Icons.share_outlined),
               tooltip: "Share profile",
