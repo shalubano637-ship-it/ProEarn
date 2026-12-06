@@ -172,11 +172,15 @@ class _FollowListPageState extends State<FollowListPage> {
                           );
 
                           return ListTile(
+                            minLeadingWidth: _selectionMode ? 88 : null,
+                            horizontalTitleGap: _selectionMode ? 12 : null,
                             leading: _selectionMode
                                 ? Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Checkbox(
+                                        visualDensity: VisualDensity.compact,
+                                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                         value: selected,
                                         onChanged: _isRemoving
                                             ? null
