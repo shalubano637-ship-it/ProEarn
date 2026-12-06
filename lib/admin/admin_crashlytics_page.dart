@@ -134,7 +134,7 @@ class _AdminCrashlyticsPageState extends State<AdminCrashlyticsPage> {
     final selected = _filtered.where((event) => _selected.contains(event['event_id']?.toString())).toList();
     if (selected.isEmpty) return;
     await Clipboard.setData(ClipboardData(
-      text: selected.map(_copyText).join('\n\n' + ('=' * 48) + '\n\n'),
+      text: selected.map(_copyText).join('\n\n' + '================================================' + '\n\n'),
     ));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
