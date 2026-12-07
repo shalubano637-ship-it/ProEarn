@@ -68,18 +68,20 @@ class ThemeSettingsPage extends StatelessWidget {
     required ValueChanged<bool> onChanged,
   }) {
     final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest,
+      elevation: 2,
+      shadowColor: Colors.black26,
+      shape: RoundedRectangleBorder(
         borderRadius: AppRadius.xlRadius,
-        border: Border.all(
+        side: BorderSide(
           color: selected
               ? theme.colorScheme.primary.withOpacity(0.65)
               : theme.colorScheme.outlineVariant,
           width: selected ? 1.4 : 0.8,
         ),
-        boxShadow: context.appColors.cardShadow,
       ),
+      clipBehavior: Clip.antiAlias,
       child: SwitchListTile(
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,

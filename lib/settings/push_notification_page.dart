@@ -22,6 +22,7 @@ class _PushNotificationPageState extends State<PushNotificationPage> with Widget
   final String _currentUid = FirebaseAuth.instance.currentUser?.uid ?? '';
   bool _isDevicePermissionGranted = false;
   bool? _pushEnabled;
+  bool _isUpdatingPushSetting = false;
   Stream<List<Map<String, dynamic>>>? _userStream;
 
   @override
@@ -173,42 +174,53 @@ class _PushNotificationPageState extends State<PushNotificationPage> with Widget
       secondary: Icon(icon, color: AppColors.info),
       value: value,
       title: Text(title),
-      onChanged: onChanged,
+      onChanged: _isUpdatingPushSetting ? null : onChanged,
     );
   }
 
   Future<void> togglePushNotificationStatus(bool isEnabled, bool isDeviceGranted) async {
-    final previous = _pushEnabled ?? false;
-    if (mounted) setState(() => _pushEnabled = isEnabled);
+    if (_isUpdatingPushSetting) return;
+
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final previous = _pushEnabled ?? !isEnabled;
+    if (mounted) {
+      setState(() {
+        _isUpdatingPushSetting = true;
+        _pushEnabled = isEnabled;
+      });
+    }
 
     try {
       if (isEnabled) {
         final enabled = await FcmService.enableForCurrentUser();
         if (!enabled) {
           if (mounted) setState(() => _pushEnabled = previous);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+          final detail = FcmService.lastEnableError;
+          final message = _isNetworkFailure(detail)
+              ? 'No internet connection. Notification settings were not changed.'
+              : (detail ?? 'Notifications could not be enabled. Check your internet connection and try again.');
+          if (mounted && messenger != null && messenger.mounted) {
+            messenger.showSnackBar(SnackBar(content: Text(message)));
+          }
+          return;
+        }
+      } else {
+        final disabled = await FcmService.disableForCurrentUser();
+        if (!disabled) {
+          if (mounted) setState(() => _pushEnabled = previous);
+          final detail = FcmService.lastDisableError;
+          final message = _isNetworkFailure(detail)
+              ? 'No internet connection. Notification settings were not changed.'
+              : (detail ?? 'Could not save notification settings. Check your connection.');
+          if (mounted && messenger != null && messenger.mounted) {
+            messenger.showSnackBar(
               SnackBar(
-                content: Text(
-                  FcmService.lastEnableError ??
-                      'Notifications could not be enabled. Check your internet connection and try again.',
-                ),
+                content: Text(message),
+                backgroundColor: AppColors.error,
               ),
             );
           }
           return;
-        }
-        // FcmService persists the token, master preference and default
-        // notification categories in one guarded operation. Do not duplicate
-        // that write here (a second request was producing the reported
-        // unhandled DNS SocketException).
-      } else {
-        final disabled = await FcmService.disableForCurrentUser();
-        if (!disabled) {
-          throw StateError(
-            FcmService.lastDisableError ??
-                'Could not save notification settings. Check your connection.',
-          );
         }
       }
 
@@ -217,17 +229,31 @@ class _PushNotificationPageState extends State<PushNotificationPage> with Widget
     } catch (error, stackTrace) {
       debugPrint('togglePushNotificationStatus failed: $error');
       debugPrintStack(stackTrace: stackTrace);
-      if (mounted) {
-        setState(() => _pushEnabled = previous);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not update notification settings. Check your internet connection and try again.',
-            ),
+      if (mounted) setState(() => _pushEnabled = previous);
+
+      final message = _isNetworkFailure(error)
+          ? 'No internet connection. Notification settings were not changed.'
+          : 'Could not update notification settings. Please try again.';
+      if (mounted && messenger != null && messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: AppColors.error,
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isUpdatingPushSetting = false);
     }
+  }
+
+  bool _isNetworkFailure(Object? error) {
+    final value = error?.toString().toLowerCase() ?? '';
+    return value.contains('socketexception') ||
+        value.contains('failed host lookup') ||
+        value.contains('network is unreachable') ||
+        value.contains('connection refused') ||
+        value.contains('connection timed out');
   }
 
   Future<void> updateSinglePreference(String fieldKey, bool value) async {

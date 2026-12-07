@@ -588,38 +588,58 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
       "Hate Speech or Violence",
       "Harassment or Bullying",
       "Nudity or Sexual Content",
-          "Child Safety / CSAE",
+      "Child Safety / CSAE",
       "Intellectual Property Violation",
     ];
     String? selectedReason;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final reporterUid = FirebaseAuth.instance.currentUser?.uid;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (sheetContext) {
         return StatefulBuilder(
-          builder: (context, setSheetState) {
-            final bottomInset = MediaQuery.of(context).viewInsets.bottom;
-            final systemBottom = MediaQuery.of(context).padding.bottom;
+          builder: (sheetBuildContext, setSheetState) {
+            final bottomInset = MediaQuery.of(sheetBuildContext).viewInsets.bottom;
+            final systemBottom = MediaQuery.of(sheetBuildContext).padding.bottom;
             return Padding(
-              padding: EdgeInsets.fromLTRB(20, 16, 20, bottomInset > 0 ? bottomInset + 24 : systemBottom + 24),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                bottomInset > 0 ? bottomInset + 24 : systemBottom + 24,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text("Report this message", style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const Text(
+                    "Report this message",
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 16),
                   DropdownButtonFormField<String>(
                     value: selectedReason,
                     hint: const Text("Select a reason"),
                     decoration: InputDecoration(
                       filled: true,
-                      fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-                      border: OutlineInputBorder(borderRadius: AppRadius.smRadius, borderSide: BorderSide.none),
+                      fillColor: Theme.of(sheetBuildContext).colorScheme.surfaceContainerHighest,
+                      border: OutlineInputBorder(
+                        borderRadius: AppRadius.smRadius,
+                        borderSide: BorderSide.none,
+                      ),
                     ),
-                    items: reportReasons.map((r) => DropdownMenuItem(value: r, child: Text(r, style: const TextStyle(fontSize: 14)))).toList(),
-                    onChanged: (v) => setSheetState(() { selectedReason = v; }),
+                    items: reportReasons
+                        .map((reason) => DropdownMenuItem(
+                              value: reason,
+                              child: Text(reason, style: const TextStyle(fontSize: 14)),
+                            ))
+                        .toList(),
+                    onChanged: (value) => setSheetState(() => selectedReason = value),
                   ),
                   const SizedBox(height: 20),
                   SizedBox(
@@ -627,39 +647,72 @@ class _ChatPageState extends State<ChatPage> with WidgetsBindingObserver {
                     height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: selectedReason == null ? AppColors.textTertiary : AppColors.error,
+                        backgroundColor: selectedReason == null
+                            ? AppColors.textTertiary
+                            : AppColors.error,
                         foregroundColor: AppColors.textPrimary,
                         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
                       ),
-                      onPressed: selectedReason == null ? null : () async {
-                        Navigator.pop(sheetContext);
-                        try {
-                          await Supabase.instance.client.from(kReportsCollection).insert({
-                            'reportedBy': FirebaseAuth.instance.currentUser!.uid,
-                            'reportedUserId': msg['senderId'],
-                            'targetMessageId': msg['id'],
-                            'messageSnapshot': jsonEncode({
-                              'text': msg['text'],
-                              'imageUrl': msg['imageUrl'],
-                              'voicePath': msg['voicePath'],
-                            }),
-                            'reason': selectedReason,
-                            'source': 'chat_message',
-                          });
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Report submitted — thank you.")),
-                            );
-                          }
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Couldn't submit report — please try again."), backgroundColor: AppColors.error),
-                            );
-                          }
-                        }
-                      },
-                      child: const Text("SUBMIT REPORT", style: TextStyle(fontWeight: FontWeight.bold)),
+                      onPressed: selectedReason == null
+                          ? null
+                          : () async {
+                              final reason = selectedReason;
+                              if (reason == null) return;
+
+                              // Close the sheet before the network request. The
+                              // messenger was captured from the live route above,
+                              // so no deactivated BuildContext lookup is needed.
+                              Navigator.of(sheetContext).pop();
+
+                              if (reporterUid == null) {
+                                if (mounted && messenger != null && messenger.mounted) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Your session has expired. Please sign in again."),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                }
+                                return;
+                              }
+
+                              try {
+                                await Supabase.instance.client.from(kReportsCollection).insert({
+                                  'reportedBy': reporterUid,
+                                  'reportedUserId': msg['senderId'],
+                                  'targetMessageId': msg['id'],
+                                  'messageSnapshot': jsonEncode({
+                                    'text': msg['text'],
+                                    'imageUrl': msg['imageUrl'],
+                                    'voicePath': msg['voicePath'],
+                                  }),
+                                  'reason': reason,
+                                  'source': 'chat_message',
+                                });
+                                if (mounted && messenger != null && messenger.mounted) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Report submitted — thank you."),
+                                    ),
+                                  );
+                                }
+                              } catch (error, stackTrace) {
+                                debugPrint("Chat message report failed: $error");
+                                debugPrintStack(stackTrace: stackTrace);
+                                if (mounted && messenger != null && messenger.mounted) {
+                                  messenger.showSnackBar(
+                                    const SnackBar(
+                                      content: Text("Couldn't submit report — please try again."),
+                                      backgroundColor: AppColors.error,
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                      child: const Text(
+                        "SUBMIT REPORT",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                 ],
