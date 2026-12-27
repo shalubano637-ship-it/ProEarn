@@ -41,7 +41,13 @@ class _WalletCoinBalanceState extends State<WalletCoinBalance> {
         final raw = snapshot.data != null && snapshot.data!.isNotEmpty
             ? snapshot.data!.first['mainCoins']
             : 0;
-        final coins = raw is num ? raw.toDouble() : 0.0;
+        final coins = raw is num ? raw.floor().clamp(0, 99999) : 0;
+        final coinLabel = coins >= 99999
+            ? '99,999+'
+            : coins.toString().replaceAllMapped(
+                RegExp(r'\\B(?=(\\d{3})+(?!\\d))'),
+                (match) => ',',
+              );
         final colors = Theme.of(context).colorScheme;
 
         return InkWell(
@@ -70,7 +76,7 @@ class _WalletCoinBalanceState extends State<WalletCoinBalance> {
                 if (widget.compact)
                   Flexible(
                     child: Text(
-                      coins.toStringAsFixed(2),
+                      coinLabel,
                       maxLines: 1,
                       softWrap: false,
                       overflow: TextOverflow.ellipsis,
@@ -83,7 +89,7 @@ class _WalletCoinBalanceState extends State<WalletCoinBalance> {
                   )
                 else
                   Text(
-                    coins.toStringAsFixed(2),
+                    coinLabel,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w800,

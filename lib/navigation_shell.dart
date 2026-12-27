@@ -20,7 +20,6 @@ import 'chest_timer_service.dart';
 import 'leaderboard_page.dart';
 import 'rewards/signup_rewards_popup.dart';
 import 'messaging/room_hub_page.dart';
-import 'coin_shop_page.dart';
 import 'gift_shop_page.dart';
 import 'widgets/coin_balance_indicator.dart';
 
@@ -223,10 +222,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
               ), // Khatam Semantics
               if (currentUser != null)
                 Flexible(
-                  child: WalletCoinBalance(
-                    compact: true,
-                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinShopPage())),
-                  ),
+                  child: const WalletCoinBalance(compact: true),
                 ),
             ],
           ),
