@@ -2,7 +2,7 @@ name: proearn
 description: ProSN — AI content social platform with reels feed and an in-app coin/gift economy.
 publish_to: 'none'
 
-version: 0.0.9+14
+version: 0.0.10+15
 environment:
   sdk: ^3.0.0
 
@@ -72,5 +72,5 @@ flutter:
   #       - asset: fonts/Schyler-Regular.ttf
   #       - asset: fonts/Schyler-Italic.ttf
   #         style: italic
-  #   - asset: fonts/TrajanPro.ttf
+  #   - family: TrajanPro.ttf
   #     weight: 700
