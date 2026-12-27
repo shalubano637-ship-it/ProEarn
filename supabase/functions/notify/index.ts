@@ -222,13 +222,14 @@ Deno.serve(async (req) => {
       eventKey,
     });
     if (dedupError) {
-      // The chest cron may have reserved this event while only writing the
-      // in-app notification. That reservation must not suppress Firebase Cloud Messaging (FCM) push.
-      if (dedupError.code === "23505" && type !== "chest_ready") return json({ success: true });
-      if (dedupError.code !== "23505") {
-        console.error("notification dedup insert failed", dedupError);
-        return json({ error: "Unavailable" }, 503);
+      // A duplicate event key means this exact event has already been handled.
+      // Return for chest_ready too: allowing retries through used to create a new
+      // inbox row every minute while the legacy cron retried an undelivered push.
+      if (dedupError.code === "23505") {
+        return json({ success: true, alreadyNotified: true });
       }
+      console.error("notification dedup insert failed", dedupError);
+      return json({ error: "Unavailable" }, 503);
     }
 
     const { data: targetPrefs } = await admin.from("users")
